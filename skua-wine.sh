@@ -81,8 +81,11 @@ run() {
     need wine
     [[ -d $WINEPREFIX ]] || die "no prefix at $WINEPREFIX; run '$0 setup' first"
     if [[ -z $dir ]]; then
-        dir=$repo/Build/x64
-        [[ -f $dir/$exe ]] || dir="$WINEPREFIX/drive_c/Program Files/Skua AQW Bot"
+        local programs="$WINEPREFIX/drive_c/Program Files"
+        # Releases before 1.3 install to "Skua AQW Bot".
+        for dir in "$repo/Build/x64" "$programs/Skua" "$programs/Skua AQW Bot"; do
+            [[ ! -f $dir/$exe ]] || break
+        done
     fi
     [[ -f $dir/$exe ]] || die "$exe not found; build it with build-linux.sh, run setup --msi, or set SKUA_DIR"
     # Skua loads skua.swf relative to the working directory.
