@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>AnyCPU;x64;x86</Platforms>
+    <!-- Loaded into the compiler process, so it must not follow the target platform -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
     <ItemGroup>

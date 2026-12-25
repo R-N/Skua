@@ -7,6 +7,7 @@ This document provides instructions for building the Skua project from source, i
 - [Quick Start](#quick-start)
 - [Build Scripts](#build-scripts)
 - [Manual Building](#manual-building)
+- [Linux (Wine)](#linux-wine)
 - [CI/CD](#cicd)
 - [Troubleshooting](#troubleshooting)
 
@@ -17,7 +18,7 @@ This document provides instructions for building the Skua project from source, i
 1. **.NET 6.0 SDK or later**
    - Download from: https://dotnet.microsoft.com/download
    - Verify installation: `dotnet --version`
-   - Project targets: `net6.0-windows` for applications and libraries
+   - Project targets: `net6.0-windows` for the WPF applications, `net6.0` for the other libraries
 
 2. **Visual Studio 2019/2022** (for MSBuild and WiX support)
    - Community Edition or higher
@@ -183,6 +184,39 @@ msbuild Skua.Installer\Skua.Installer.wixproj /p:Configuration=Release /p:Platfo
   /p:Configuration=Release ^
   /p:Platform=x64
 ```
+
+## Linux (Wine)
+
+Skua's UI is WPF and the game runs in the Flash Player ActiveX control, so there is no native Linux client. Skua can be cross-built on Linux and run under Wine.
+
+### Building
+
+Requires the .NET SDK (6.0 or later):
+
+```bash
+./build-linux.sh --swf /path/to/skua.swf   # first time
+./build-linux.sh                           # afterwards; add x86 for 32-bit
+```
+
+`skua.swf` is not in the repository. Take it from an installed Skua release or build `Skua.AS3`. The output goes to `Build/x64`. The MSI installer can only be built on Windows.
+
+### Running
+
+Requires `wine` (64-bit) and `winetricks`:
+
+```bash
+# Use your own build...
+./skua-wine.sh setup --flash /path/to/Flash.ocx
+# ...or a release installer
+./skua-wine.sh setup --msi Skua-Release-x64.msi --flash /path/to/Flash.ocx
+
+./skua-wine.sh manager
+```
+
+- Flash Player is not included. `--flash` accepts the 64-bit ActiveX `.ocx` or an `.exe` installer. Without it, the Manager works but the client stops with "Clean Flash missing".
+- The first window can take up to a minute to appear.
+- "Get Map Item" needs a Windows build of Java on the prefix's `PATH`.
+- Run `./skua-wine.sh --help` for the prefix and directory options.
 
 ## CI/CD
 

@@ -56,7 +56,14 @@ public class ProcessStartService : IProcessService
         }
         catch
         {
-            Process.Start("notepad", path);
+            if (OperatingSystem.IsWindows())
+                Process.Start("notepad", path);
+            else
+                Process.Start(new ProcessStartInfo(path)
+                {
+                    UseShellExecute = true,
+                    Verb = "open"
+                });
         }
     }
 

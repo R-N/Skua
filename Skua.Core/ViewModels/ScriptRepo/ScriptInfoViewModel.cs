@@ -21,7 +21,7 @@ public partial class ScriptInfoViewModel : ObservableObject
     public int Size => Info.Size;
     public string LocalFile => Info.LocalFile;
     public string FilePath => Info.FilePath;
-    public string ScriptPath => Path.Combine(ClientFileSources.SkuaScriptsDIR, FilePath.Replace("/", "\\"));
+    public string ScriptPath => Path.Combine(ClientFileSources.SkuaScriptsDIR, FilePath.Replace('/', Path.DirectorySeparatorChar));
     public ObservableCollection<string> InfoTags
     {
         get => new ObservableCollection<string>(Info.Tags);

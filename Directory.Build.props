@@ -11,4 +11,9 @@
     <FileVersion>$(SkuaVersion)</FileVersion>
     <Version>$(SkuaVersion)</Version>
   </PropertyGroup>
+
+  <!-- Allow building the WPF projects on non-Windows hosts (the output still targets Windows/Wine) -->
+  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
 </Project>

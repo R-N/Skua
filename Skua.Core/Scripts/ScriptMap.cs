@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.ComponentModel;
+using System.Diagnostics;
 using Newtonsoft.Json;
 using Skua.Core.Interfaces;
 using Skua.Core.Models;
@@ -174,7 +175,7 @@ public partial class ScriptMap : IScriptMap
 
         List<MapItem>? ParseMapSWFData()
         {
-            if (!Directory.Exists($"{_cachePath}\\tmp\\scripts\\town_fla"))
+            if (!Directory.Exists(Path.Combine(_cachePath, "tmp", "scripts", "town_fla")))
                 return null;
             sw.Restart();
             List<MapItem> items = new();
@@ -182,8 +183,8 @@ public partial class ScriptMap : IScriptMap
             string[] files = Array.Empty<string>();
             try
             {
-                MainTimelineText = File.ReadAllLines($"{_cachePath}\\tmp\\scripts\\town_fla\\MainTimeline.as").ToList();
-                files = Directory.GetFiles($"{_cachePath}\\tmp\\scripts", "*APOP*", SearchOption.TopDirectoryOnly) ?? Array.Empty<string>();
+                MainTimelineText = File.ReadAllLines(Path.Combine(_cachePath, "tmp", "scripts", "town_fla", "MainTimeline.as")).ToList();
+                files = Directory.GetFiles(Path.Combine(_cachePath, "tmp", "scripts"), "*APOP*", SearchOption.TopDirectoryOnly) ?? Array.Empty<string>();
 
                 var mapItemLines = MainTimelineText.Select((l, i) => new Tuple<string, int>(l, i)).Where(l => l.Item1.Contains("mapitem", StringComparison.OrdinalIgnoreCase) || l.Item1.Contains("itemdrop", StringComparison.OrdinalIgnoreCase));
                 foreach ((string mapItemLine, int index) in mapItemLines)
@@ -249,7 +250,7 @@ public partial class ScriptMap : IScriptMap
                         AddMapItem(int.Parse(mapItem.RemoveLetters()), int.Parse(questID.Split("isquestinprogress")[1].Split(')')[0].RemoveLetters()), FilePath, LastMap);
                     }
                 }
-                Directory.Delete($"{_cachePath}\\tmp\\", true);
+                Directory.Delete(Path.Combine(_cachePath, "tmp"), true);
 
                 void AddMapItem(int mapitem, int questid, string mapfilepath, string mapname)
                 {
@@ -262,7 +263,7 @@ public partial class ScriptMap : IScriptMap
                 if (ex is FileNotFoundException || ex is DirectoryNotFoundException)
                     _dialogService.ShowMessageBox("Could not find one or more files to read.", "Get Map Item");
                 else if (ex is PathTooLongException)
-                    _dialogService.ShowMessageBox($"The path for the file is too long.\r\n{_cachePath}\\tmp\\scripts\\town_fla\\MainTimeline.as", "Get Map Item");
+                    _dialogService.ShowMessageBox($"The path for the file is too long.\r\n{Path.Combine(_cachePath, "tmp", "scripts", "town_fla", "MainTimeline.as")}", "Get Map Item");
                 else if (ex is UnauthorizedAccessException)
                     _dialogService.ShowMessageBox("The program don't have permission to access the file", "Get Map Item");
                 else
@@ -286,7 +287,7 @@ public partial class ScriptMap : IScriptMap
                 await File.WriteAllBytesAsync(Path.Combine(_cachePath, fileName), fileBytes);
             }).Wait();
             Trace.WriteLine($"Download of \"{fileName}\" took {sw.Elapsed:s\\.ff}s");
-            return File.Exists($"{_cachePath}\\{fileName}");
+            return File.Exists(Path.Combine(_cachePath, fileName));
         }
 
         bool DecompileSWF(string fileName)
@@ -300,19 +301,30 @@ public partial class ScriptMap : IScriptMap
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     RedirectStandardError = true,
-                    FileName = "powershell.exe",
+                    FileName = "java",
                     WorkingDirectory = Path.Combine(AppContext.BaseDirectory, "FFDec"),
                     ArgumentList = {
-                        "/c",
-                        "./ffdec.bat",
+                        "-Xmx1024m",
+                        "-Djna.nosys=true",
+                        "-Dsun.java2d.uiScale=1.0",
+                        "-jar",
+                        Path.Combine(AppContext.BaseDirectory, "FFDec", "ffdec.jar"),
                         "-export",
                         "script",
-                        @$"""""""{_cachePath}\tmp""""""",
-                        @$"""""""{_cachePath}\{fileName}"""""""
+                        Path.Combine(_cachePath, "tmp"),
+                        Path.Combine(_cachePath, fileName)
                     }
                 }
             };
-            decompile.Start();
+            try
+            {
+                decompile.Start();
+            }
+            catch (Win32Exception)
+            {
+                _dialogService.ShowMessageBox("Java was not found on PATH. Install Java to decompile SWF files.", "SWF Decompile Error");
+                return false;
+            }
             string error = decompile.StandardError.ReadToEnd();
             decompile.WaitForExit();
             if (!string.IsNullOrEmpty(error))
@@ -323,7 +335,7 @@ public partial class ScriptMap : IScriptMap
             }
             else
                 Trace.WriteLine($"Decompilation of \"{fileName}\" took {sw.Elapsed:s\\.ff}s");
-            return Directory.Exists($"{_cachePath}\\tmp");
+            return Directory.Exists(Path.Combine(_cachePath, "tmp"));
         }
     }
 }

@@ -50,7 +50,7 @@
     </None>
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(OS)' == 'Windows_NT'">
     <Exec Command="if $(ConfigurationName) == Release xcopy /y &quot;$(TargetDir)Skua.Manager.exe&quot; &quot;..\Build\$(PlatformName)\&quot;&#xD;&#xA;if $(ConfigurationName) == Release xcopy /y &quot;$(TargetDir)Skua.Manager.dll&quot; &quot;..\Build\$(PlatformName)\&quot;&#xD;&#xA;if $(ConfigurationName) == Release xcopy /y &quot;$(TargetDir)Skua.Manager.runtimeconfig.json&quot; &quot;..\Build\$(PlatformName)\&quot;" />
   </Target>
 

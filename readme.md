@@ -6,6 +6,8 @@ Skua is the successor to RBot (originally made by "[rodit](https://github.com/ro
 
 [Usage Guide](./usage.md)
 
+On Linux, Skua runs under Wine: see [Linux (Wine)](./BUILD.md#linux-wine).
+
 ## Do we store information online?
 
 The *only* things that get recorded are: the auto-generated number **(not your actual game user ID)** to identify you, the number of scripts run (stopped & started), and the start and stop timestamps. This can be completely opted out of when first running a script, or you can edit the text file ***“DataCollectionSettings”*** in your `Documents\Skua > DataCollectionSettings.txt`. If you make it look as shown below, it will send absolutely nothing 👍
