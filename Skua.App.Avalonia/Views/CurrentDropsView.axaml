@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Skua.App.Avalonia.Views.CurrentDropsView">
+  <Grid Margin="8"
+        RowDefinitions="Auto,*,Auto">
+    <StackPanel Grid.Row="0"
+                Orientation="Horizontal"
+                Spacing="8"
+                Margin="0,0,0,8">
+      <Button Classes="skua-button"
+              Content="Pickup"
+              Command="{Binding PickupCommand}" />
+      <Button Classes="skua-button"
+              Content="Pickup All"
+              Command="{Binding PickupAllCommand}" />
+      <Button Classes="skua-button"
+              Content="Pickup AC"
+              Command="{Binding PickupACCommand}" />
+    </StackPanel>
+
+    <Border Grid.Row="1"
+            Margin="0,0,0,8"
+            Classes="list-frame">
+      <ListBox ItemsSource="{Binding CurrentDrops}"
+               SelectedItem="{Binding SelectedDrop}"
+               Classes="embedded" />
+    </Border>
+
+    <TextBlock Grid.Row="2"
+               Classes="hint"
+               Text="Tip: use Ctrl/Shift selection, then run pickup from script/runtime helpers for bulk actions."
+               TextWrapping="Wrap" />
+  </Grid>
+</UserControl>

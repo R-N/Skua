@@ -42,6 +42,12 @@ public class ClientUpdateService : IClientUpdateService
 
     public async Task DownloadUpdateAsync(IProgress<string>? progress, UpdateInfo info)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            _dialogService.ShowMessageBox("Releases are Windows only. On Linux, pull the new version's source and build it again.", "Update");
+            return;
+        }
+
         try
         {
             progress?.Report("Downloading...");

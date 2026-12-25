@@ -8,7 +8,6 @@ This document provides instructions for building the Skua project from source, i
 - [Build Scripts](#build-scripts)
 - [Manual Building](#manual-building)
 - [Linux (native, experimental)](#linux-native-experimental)
-- [Linux (Wine)](#linux-wine)
 - [CI/CD](#cicd)
 - [Troubleshooting](#troubleshooting)
 
@@ -177,63 +176,21 @@ msbuild Skua.Installer\Skua.Installer.wixproj /p:Configuration=Release /p:Platfo
 
 ## Linux (native, experimental)
 
-`Skua.App.Linux` runs scripts without Wine or Flash Player. The game runs in [Ruffle](https://ruffle.rs) in a Chromium-based browser window, and Skua is controlled from the terminal. There is no Skua window yet: no menus, themes, hotkeys or packet tools.
+The Avalonia versions of Skua and the Manager run on Linux without Wine or Flash Player. The game runs in [Ruffle](https://ruffle.rs), in its own window of a Chromium-based browser.
 
 Requires the .NET 10 SDK, `curl`, `unzip` and a Chromium-based browser:
 
 ```bash
 ./build-native.sh --swf /path/to/skua.swf   # --swf is only needed the first time
-Build/linux-x64/Skua
+Build/linux-x64/Skua.Manager                # or Build/linux-x64/Skua for a single client
 ```
 
-`skua.swf` is not in the repository. Take it from an installed Skua release of the same version or build `Skua.AS3`.
-
-Log in inside the game window, then type commands in the terminal:
-
-```
-update                       download the community scripts
-scripts slime                list scripts with "slime" in the name
-start Story/ShadowGates.cs   run a script
-stop                         stop it
-```
-
-- Scripts and options are kept in `~/.config/Skua`.
-- Script options have no editor. Starting a script prints its values and the file to edit.
-- To run several clients, start each with a different `--port`.
+- `skua.swf` is not in the repository. Take it from an installed Skua release of the same version or build `Skua.AS3`.
+- Scripts and settings are kept in `~/.config/Skua`.
+- Set `SKUA_BROWSER` to use a specific browser.
+- Hotkeys only work while the Skua window is focused, not the game window.
 - `Skua --compile <script>...` checks that scripts compile without starting the game.
-
-## Linux (Wine)
-
-The Windows version, with all its menus, can be cross-built on Linux and run under Wine. Unlike the native client, it needs Flash Player.
-
-### Building
-
-Requires the .NET 10 SDK:
-
-```bash
-./build-linux.sh --swf /path/to/skua.swf   # first time
-./build-linux.sh                           # afterwards; add x86 for 32-bit
-```
-
-The output goes to `Build/x64`. The MSI installer can only be built on Windows.
-
-### Running
-
-Requires `wine` (64-bit) and `curl`:
-
-```bash
-# Use your own build...
-./skua-wine.sh setup --flash /path/to/Flash.ocx
-# ...or a release installer
-./skua-wine.sh setup --msi Skua-Release-x64.msi --flash /path/to/Flash.ocx
-
-./skua-wine.sh manager
-```
-
-- Flash Player is not included. `--flash` accepts the 64-bit ActiveX `.ocx` or an `.exe` installer. Without it, the Manager works but the client stops with "Clean Flash missing".
-- The first window can take up to a minute to appear.
-- "Get Map Item" needs a Windows build of Java on the prefix's `PATH`.
-- Run `./skua-wine.sh --help` for the prefix and directory options.
+- The WPF projects don't build on this branch, so neither does the Wine version.
 
 ## CI/CD
 

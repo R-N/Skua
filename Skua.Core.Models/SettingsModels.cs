@@ -309,6 +309,9 @@ public class ManagerSettings
     [JsonPropertyName("LastServer")]
     public string LastServer { get; set; } = string.Empty;
 
+    [JsonPropertyName("AnonymiseAccounts")]
+    public bool AnonymiseAccounts { get; set; } = false;
+
     [JsonExtensionData]
     public Dictionary<string, object>? ExtensionData { get; set; }
 

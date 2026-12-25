@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the experimental native Linux client into Build/linux-x64.
+# Builds the experimental native Linux client and Manager into Build/linux-x64.
 # It runs the game in Ruffle inside a Chromium-based browser: no Wine, no Flash Player.
 set -euo pipefail
 
@@ -52,8 +52,13 @@ if ! sha256sum --status -c - <<<"$ruffle_sha256  $ruffle_zip" 2>/dev/null; then
 fi
 
 rm -rf "$out"
-dotnet publish Skua.App.Linux/Skua.App.Linux.csproj -c Release -r linux-x64 --self-contained true \
-    -o "$out" -v minimal -p:WarningLevel=0
+for project in Skua.App.Avalonia Skua.Manager.Avalonia; do
+    dotnet publish "$project/$project.csproj" -c Release -r linux-x64 --self-contained true \
+        -o "$out" -v minimal -p:WarningLevel=0
+done
+# The Manager starts the client by this name, and scripts look for it when closing the client.
+mv "$out/Skua.App.Avalonia" "$out/Skua"
+mv "$out/Skua.Manager.Avalonia" "$out/Skua.Manager"
 unzip -q "$ruffle_zip" -d "$out/www/ruffle"
 
-echo "Built $out. Start it with $out/Skua"
+echo "Built $out. Start $out/Skua.Manager, or $out/Skua for a single client"

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Skua.Core\Skua.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="www\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Skua.AS3\skua\bin\skua.swf" Link="www\skua.swf" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Skua.AS3\skua\bin\skua.swf')" />
+  </ItemGroup>
+
+</Project>
