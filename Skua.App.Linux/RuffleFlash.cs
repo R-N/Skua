@@ -10,6 +10,7 @@ using System.Dynamic;
 using System.Globalization;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using System.Xml.Linq;
 
@@ -26,6 +27,9 @@ public sealed class RuffleFlash : IFlashUtil
 {
     // Ruffle doesn't answer while it loads a map, which can take a while on a slow machine.
     private static readonly TimeSpan _callTimeout = TimeSpan.FromSeconds(60);
+
+    // Strings are matched too, so that text inside them is skipped.
+    private static readonly Regex _wholeNumbers = new(@"""(?>[^""\\]|\\.)*""|(-?\d+)\.0(?![\d.eE])", RegexOptions.Compiled | RegexOptions.Singleline);
 
     private readonly IMessenger _messenger;
     private readonly Lazy<IScriptManager> _manager;
@@ -126,7 +130,7 @@ public sealed class RuffleFlash : IFlashUtil
         JObject message = JObject.Load(reader);
         if (message["ev"] is JToken name)
         {
-            _events.Add(((string)name!, (string?)message["a"] ?? string.Empty));
+            _events.Add(((string)name!, FixWholeNumbers((string?)message["a"] ?? string.Empty)));
             return;
         }
         if (!_pending.TryRemove((int)message["id"]!, out TaskCompletionSource<JToken?>? call))
@@ -168,6 +172,11 @@ public sealed class RuffleFlash : IFlashUtil
         // Skua polls the game all the time, so not having a page yet isn't worth an error each time.
         if (_outgoing is not Channel<byte[]> outgoing)
             return null;
+
+        // With auto correct, skua.swf stores world.areaUsers in an Array. The game made it a Vector,
+        // so that throws and the player never moves.
+        if (function == "jumpCorrectRoom" && args.Length > 2)
+            args[2] = false;
 
         int id = Interlocked.Increment(ref _lastId);
         try
@@ -217,6 +226,17 @@ public sealed class RuffleFlash : IFlashUtil
         };
     }
 
+    /// <summary>
+    /// Ruffle's JSON.stringify writes large whole numbers as <c>1538887388.0</c>, Flash Player as <c>1538887388</c>.
+    /// The former can't be read into an integer, which would lose the whole object.
+    /// </summary>
+    private static string FixWholeNumbers(string text)
+    {
+        if (text.Length == 0 || !(text[0] is '{' or '[' or '-' || char.IsAsciiDigit(text[0])) || !text.Contains(".0", StringComparison.Ordinal))
+            return text;
+        return _wholeNumbers.Replace(text, m => m.Groups[1].Success ? m.Groups[1].Value : m.Value);
+    }
+
     private static object? FromFlash(JToken? value, Type type)
     {
         if (value is null || value.Type is JTokenType.Null or JTokenType.Undefined)
@@ -225,7 +245,7 @@ public sealed class RuffleFlash : IFlashUtil
         {
             // Flash Player answers in XML, and scripts are written against the escaped text
             // (e.g. an item called "Nuts &amp; Bolts").
-            JTokenType.String => new XText((string)value!).ToString(),
+            JTokenType.String => new XText(FixWholeNumbers((string)value!)).ToString(),
             JTokenType.Boolean => (bool)value ? "true" : "false",
             _ => value.ToString(Formatting.None)
         };
