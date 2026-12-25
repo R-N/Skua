@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Skua</title>
+<style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    ruffle-player, ruffle-embed { display: block; width: 100%; height: 100%; }
+</style>
+<body>
+<script src="ruffle/ruffle.js"></script>
+<script>
+    const token = new URLSearchParams(location.search).get("t");
+    const socketUrl = path => `ws://${location.host}/${path}?t=${token}`;
+    const memory = new SharedArrayBuffer(1024 * 1024);
+    const state = new Int32Array(memory, 0, 2);
+    const bytes = new Uint8Array(memory, 8);
+    const decoder = new TextDecoder();
+    const bridge = new Worker("bridge.js");
+    let player;
+
+    const emit = (name, args) => bridge.postMessage(JSON.stringify({ ev: name, a: args.flat(Infinity).join("") }));
+
+    // skua.swf calls these through ExternalInterface.
+    for (const name of ["debug", "requestLoadGame", "loaded", "pext", "packet"])
+        window[name] = (...args) => { emit(name, args); };
+
+    function answerCall(call) {
+        const { id, f, a } = JSON.parse(call);
+        const answer = {};
+        try {
+            // The SWF can't read local files here, so it gets the same file from the client.
+            if (f === "setBgConfigPath")
+                a[0] = new URL("background-config.json", location.href).href;
+            if (typeof player[f] !== "function")
+                throw new Error(`${f} is not available`);
+            answer.r = player[f](...a);
+            // "pre-load" is not a valid JavaScript name, so Ruffle can't deliver it.
+            if (f === "loadClient")
+                emit("pre-load", []);
+        } catch (e) {
+            answer.e = String(e);
+        }
+        bridge.postMessage(JSON.stringify({ id, ...answer }));
+    }
+
+    // Scripts make many calls in a row: wait a moment for the next one before giving the thread back
+    // to the game, but never long enough to be seen.
+    function answerCalls() {
+        const end = performance.now() + 10;
+        let giveUp = 0;
+        do {
+            if (Atomics.load(state, 0) === 1) {
+                const call = decoder.decode(bytes.slice(0, state[1]));
+                Atomics.store(state, 0, 0);
+                answerCall(call);
+                giveUp = Math.min(end, performance.now() + 3);
+            }
+        } while (performance.now() < giveUp);
+    }
+
+    bridge.onmessage = ({ data }) => {
+        if (data === "call")
+            answerCalls();
+        else if (data === "open")
+            startGame();
+        else if (data === "close")
+            document.title = "Skua (disconnected)";
+        else
+            answerCall(data);
+    };
+    bridge.postMessage({ url: socketUrl("bridge"), memory });
+
+    async function startGame() {
+        const servers = await (await fetch("servers")).json();
+        player = window.RufflePlayer.newest().createPlayer();
+        document.body.append(player);
+        await player.ruffle().load({
+            url: "skua.swf",
+            allowScriptAccess: true,
+            autoplay: "on",
+            unmuteOverlay: "hidden",
+            splashScreen: false,
+            letterbox: "on",
+            logLevel: "error",
+            urlRewriteRules: [
+                [/^https?:\/\/((?:[\w-]+\.)*(?:aq|artix)\.com)\/(.*)$/i, `${location.origin}/game/$1/$2`],
+            ],
+            socketProxy: servers.map(server => {
+                const [host, port] = server.split(":");
+                return { host, port: +port, proxyUrl: socketUrl(`connect/${host}/${port}`) };
+            }),
+        });
+    }
+</script>
+</body>
+</html>

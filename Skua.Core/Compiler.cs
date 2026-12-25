@@ -15,6 +15,11 @@ public class Compiler : CSharpScriptExecution
     private const int MaxCachedAssemblies = 50; // Limit cache size to prevent unbounded growth
 
     /// <summary>
+    /// Source added to every compilation, for <see langword="global"/> <see langword="using"/> directives.
+    /// </summary>
+    public static string? GlobalUsings { get; set; }
+
+    /// <summary>
     /// This method compiles a class and hands back a
     /// dynamic reference to that class that you can
     /// call members on.
@@ -94,6 +99,9 @@ public class Compiler : CSharpScriptExecution
                         optimizationLevel: OptimizationLevel.Release))
             .WithReferences(References)
             .AddSyntaxTrees(tree);
+
+        if (GlobalUsings is not null)
+            compilation = compilation.AddSyntaxTrees(SyntaxFactory.ParseSyntaxTree(GlobalUsings));
 
         if (SaveGeneratedCode)
             GeneratedClassCode = tree.ToString();

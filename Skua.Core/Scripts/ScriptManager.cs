@@ -282,8 +282,8 @@ public partial class ScriptManager : ObservableObject, IScriptManager
                         break;
 
                     case "include":
-                        var localSource = Path.Combine(ClientFileSources.SkuaDIR, parts[1]);
-                        if (File.Exists(localSource))
+                        var localSource = FindInclude(parts[1]);
+                        if (localSource is not null)
                             sources.Add($"// Added from {localSource}\n{File.ReadAllText(localSource)}");
                         else if (File.Exists(parts[1]))
                             sources.Add($"// Added from {parts[1]}\n{File.ReadAllText(parts[1])}");
@@ -314,6 +314,28 @@ public partial class ScriptManager : ObservableObject, IScriptManager
         }
 
         return string.Join(Environment.NewLine, sources);
+    }
+
+    /// <summary>
+    /// Finds an included file ignoring letter case, as scripts are written for Windows.
+    /// </summary>
+    private static string? FindInclude(string include)
+    {
+        var path = Path.Combine(ClientFileSources.SkuaDIR, include);
+        if (File.Exists(path))
+            return path;
+
+        EnumerationOptions ignoreCase = new() { MatchCasing = MatchCasing.CaseInsensitive };
+        path = ClientFileSources.SkuaDIR;
+        foreach (var part in include.Split('/', '\\'))
+        {
+            if (!Directory.Exists(path))
+                return null;
+            path = Directory.EnumerateFileSystemEntries(path, part, ignoreCase).FirstOrDefault();
+            if (path is null)
+                return null;
+        }
+        return File.Exists(path) ? path : null;
     }
 
     public void LoadScriptConfig(object? script)

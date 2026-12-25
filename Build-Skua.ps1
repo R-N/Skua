@@ -217,7 +217,8 @@ function Build-Platform {
         if (-not $wixInstalled -and (Test-Path "Skua.Installer\Skua.Installer.wixproj")) {
             Write-Info "WiX CLI not installed - restoring C# projects only..."
             # Restore each C# project individually to skip WiX project
-            $projects = Get-ChildItem -Path . -Filter "*.csproj" -Recurse
+            # Skua.App.Linux needs a newer SDK and isn't part of the Windows build
+            $projects = Get-ChildItem -Path . -Filter "*.csproj" -Recurse -Exclude "Skua.App.Linux.csproj"
             foreach ($project in $projects) {
                 $result = dotnet restore $project.FullName --verbosity minimal 2>&1
                 if ($LASTEXITCODE -ne 0) {
@@ -234,7 +235,7 @@ function Build-Platform {
             if ($LASTEXITCODE -ne 0) {
                 # If solution restore fails, try restoring projects only
                 Write-Info "Solution restore failed, trying project-by-project restore..."
-                $projects = Get-ChildItem -Path . -Filter "*.csproj" -Recurse
+                $projects = Get-ChildItem -Path . -Filter "*.csproj" -Recurse -Exclude "Skua.App.Linux.csproj"
                 foreach ($project in $projects) {
                     $result = dotnet restore $project.FullName --verbosity minimal 2>&1
                     if ($LASTEXITCODE -ne 0) {

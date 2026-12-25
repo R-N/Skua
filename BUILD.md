@@ -8,6 +8,7 @@ This document provides instructions for building the Skua project from source, i
 - [Build Scripts](#build-scripts)
 - [Manual Building](#manual-building)
 - [Linux (Wine)](#linux-wine)
+- [Linux (native, experimental)](#linux-native-experimental)
 - [CI/CD](#cicd)
 - [Troubleshooting](#troubleshooting)
 
@@ -217,6 +218,31 @@ Requires `wine` (64-bit) and `winetricks`:
 - The first window can take up to a minute to appear.
 - "Get Map Item" needs a Windows build of Java on the prefix's `PATH`.
 - Run `./skua-wine.sh --help` for the prefix and directory options.
+
+## Linux (native, experimental)
+
+`Skua.App.Linux` runs scripts without Wine or Flash Player. The game runs in [Ruffle](https://ruffle.rs) in a Chromium-based browser window, and Skua is controlled from the terminal. There is no Skua window yet: no menus, themes, hotkeys or packet tools.
+
+Requires the .NET 8 SDK, `curl`, `unzip` and a Chromium-based browser:
+
+```bash
+./build-native.sh --swf /path/to/skua.swf   # --swf is only needed the first time
+Build/linux-x64/Skua
+```
+
+Log in inside the game window, then type commands in the terminal:
+
+```
+update                       download the community scripts
+scripts slime                list scripts with "slime" in the name
+start Story/ShadowGates.cs   run a script
+stop                         stop it
+```
+
+- Scripts and options are kept in `Documents/Skua`.
+- Script options have no editor. Starting a script prints its values and the file to edit.
+- To run several clients, start each with a different `--port`.
+- `Skua --compile <script>...` checks that scripts compile without starting the game.
 
 ## CI/CD
 
