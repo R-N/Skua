@@ -33,7 +33,7 @@ done
 
 cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 
-command -v dotnet >/dev/null || { echo "error: .NET SDK (6.0 or later) not found on PATH" >&2; exit 1; }
+command -v dotnet >/dev/null || { echo "error: .NET SDK (10.0 or later) not found on PATH" >&2; exit 1; }
 
 swf_target=Skua.AS3/skua/bin/skua.swf
 if [[ -n $swf ]]; then
@@ -42,28 +42,13 @@ fi
 [[ -f $swf_target ]] || { echo "error: $swf_target is missing; pass --swf PATH (see --help)" >&2; exit 1; }
 
 out=Build/$platform
-bin=bin/$platform/Release/net6.0-windows/win-$platform
+rm -rf "$out"
 
+# The projects copy their Release output to Build/<platform> themselves.
 for project in Skua.App.WPF Skua.Manager; do
-    rm -rf "${project:?}/$bin"
     # The RID is what makes the SDK emit a Windows .exe launcher.
     dotnet build "$project/$project.csproj" -c Release -p:Platform="$platform" \
         -r "win-$platform" --self-contained false -v minimal -p:WarningLevel=0
 done
-
-rm -rf "$out"
-mkdir -p "$out/Assemblies"
-
-app=Skua.App.WPF/$bin
-mv "$app/Skua.App.WPF.exe" "$out/Skua.exe"
-mv "$app"/Skua.App.WPF.{dll,deps.json,runtimeconfig.json} \
-    "$app"/{skua.swf,AdvancedSkills.txt,Quests.txt} "$out/"
-# Everything else is resolved from Assemblies by Program.ResolveAssemblies.
-cp -r "$app/Assemblies/." "$out/Assemblies/"
-rm -rf "$app/Assemblies"
-cp -r "$app/." "$out/Assemblies/"
-
-cp Skua.Manager/"$bin"/Skua.Manager.{exe,dll,runtimeconfig.json} "$out/"
-cp -r FFDec "$out/FFDec"
 
 echo "Built $out"

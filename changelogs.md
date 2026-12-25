@@ -1,582 +1,606 @@
+# Skua 1.4.4.4
+## Released: August 09, 2026
+
+# Fix Jump bug for Bot.Map.Jump(); when `AutoCorrect: true`
+
+* For Devs
+  - Added as3 compiler so the Skua.swf actually get recompiled when we make changes to it 🤣 
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.4.3...1.4.4.4
+
+---
+
+# Skua 1.4.4.3
+## Released: August 08, 2026
+
+## What's Changed
+* file name search filter added by @l0newolf12 in https://github.com/auqw/Skua/pull/50
+
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.4.2...1.4.4.3
+
+---
+
+# Skua 1.4.4.2
+## Released: August 08, 2026
+
+# **This change was mostly for UI & functionality changes of the `Search Script` window.**
+## -- What's Changed --
+* Fixed search not properly working. by @wtffidy 
+* Add new filtered view for "all/name/tag/description" (copied stuff from vibeskua)
+* performance upgrades to scriptrepoview by @l0newolf12 in https://github.com/auqw/Skua/pull/49
+  - this also fixed tags not showing proper scripts for the right tag.
+
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.4.1...1.4.4.2
+
+---
+
+# Skua 1.4.4.1
+## Released: August 07, 2026
+
+## What's Changed
+This is "temporary" until tato comes back and fixes his changes
+* Revert ScriptRepoView UI by @l0newolf12 in https://github.com/auqw/Skua/pull/47
+
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.4.0...1.4.4.1
+
+---
+
+# Skua 1.4.4.0
+## Released: August 01, 2026
+
+## What's Changed
+
+### Username in Window Title
+
+* Added an option to display the current AQW username in the Skua window title.
+* The username is also displayed in the tray icon tooltip.
+* Added **Show Username in Title** to Application Options.
+* The option is **disabled by default**.
+* Username changes are detected automatically while Skua is running.
+
+### Skua Manager Account Improvements
+
+* Added **Unselect Selected** to quickly clear selected accounts without removing them.
+* Added **Move Selected Up** and **Move Selected Down** controls.
+* Account reordering is only available when exactly one account is selected.
+* Account order is saved automatically after moving an account.
+* Existing tag filtering is reapplied after reordering.
+
+### Advanced Skills — Reset on Target Change
+
+* Added **Reset on Target Change** to Advanced Skills.
+* When enabled, the current advanced skill combo resets when:
+
+  * The target dies.
+  * The target disappears.
+  * The target changes.
+* Target identity is tracked using the monster's identity rather than relying solely on the previous temporary target key.
+* Skill polling now aborts the current skill attempt when a target reset occurs.
+* Prevents the skill system from continuing to wait for or execute a skill against an outdated target.
+* The setting is saved with Advanced Skill configurations.
+* Added the option to the Advanced Skill editor.
+* Added support for loading the setting from saved Advanced Skill configurations.
+
+### Script Repository
+
+* Completely revamped the Script Repository UI.
+* Updated the layout with a cleaner card-style interface and refreshed controls.
+* Improved DataGrid virtualization and scrolling behavior.
+* Added pixel-based virtualization scrolling.
+* Reworked script searching using a tokenized inverted index.
+* Significantly reduced allocations during incremental searches.
+* Added cancellation for rapid search input.
+* Reused a single collection view for filtering.
+* Improved filtering performance for large script repositories.
+* Fixed right-click selection so the clicked script row is properly selected.
+* Improved DataContext and `ItemsSource` handling.
+
+### Script Update Reliability
+
+* Improved reliability of the script download/update system.
+* Added stronger handling for invalid or empty `scripts.json` data.
+* Improved handling of missing script directories.
+* Added safer file and directory operations.
+* Improved handling of network/socket-related exceptions.
+* Script downloads can now run in parallel using `Parallel.ForEachAsync`.
+* Cached script data is cleared after script updates to prevent stale files from being used.
+* Improved incremental update handling and fallback behavior.
+* Failed incremental updates now fall back to a full refresh more cleanly.
+* Simplified and clarified update progress messages.
+* Improved commit SHA handling when the stored SHA cannot be read.
+
+### Quest Requirement Wiki Links
+
+* Added clickable quest requirements in the AQW client.
+* Clicking a quest requirement opens its corresponding AQW Wiki page.
+* Temporary items are not supported by the Wiki linking system.
+
+### Jump / Movement Fix
+
+* Fixed an issue with player movement/jumping when other players are present in the area.
+* Improved handling of area users when determining movement positions.
+* Added null checks for missing user objects.
+* Updated the client build configuration used for the movement fix.
+
+### Miscellaneous Improvements
+
+* Improved `EqualToConverter` numeric comparisons.
+* Added various cleanup and optimization improvements throughout the client.
+* Removed temporary debugging output from the Advanced Skills target-reset implementation.
+* Improved internal AS3 module initialization and object handling.
+* Updated the AS3/Flex SDK configuration used by the client.
+
+## Contributors
+
+* @l0newolf12
+* @SharpTheNightmare
+* @wtffidy
+
+### New Contributors
+
+* @l0newolf12 made their first contribution to Skua in this release.
+
+**Full Changelog:** `1.4.3.0...1.4.4.0`
+
+
+---
+
+# Skua 1.4.3.0
+## Released: March 21, 2026
+
+# Drops Fix Summary
+
+## What was fixed
+- Stabilized the drop handling loop to avoid breaking on bad states or interruptions.
+- Improved handling for pickup names/IDs and `Reject Else` behavior.
+
+## General changes
+- Updated drop-task state checks so start/enable logic tracks an actively running task.
+- Added safer cancellation/exception handling in the drop processing loop.
+- Switched pickup operations to snapshot-based arrays each cycle.
+- Improved whitelist construction for `Reject Else` to account for configured names, IDs, and active drops.
+- Corrected drop update broadcasts for pickup IDs.
+
+## Result
+- More reliable drop processing.
+- Cleaner pickup/reject behavior.
+- Reduced chance of stuck or failed drop handling.
+
+<!-- --------------------------- -->
+# Hotkey Fix Summary
+
+## What was fixed
+- Prevented invalid modifier-only combos like `Ctrl+Ctrl` from being accepted.
+- Stopped crashes caused by invalid hotkey strings during hotkey parsing/reload.
+
+## General changes
+- Added validation in the hotkey assignment dialog to require a non-modifier key.
+- Added inline hint text to guide users during key capture and invalid input.
+- Hardened hotkey parsing to safely return invalid instead of throwing exceptions.
+
+## Result
+- Invalid combinations are now rejected gracefully.
+- Valid hotkeys continue to save/reload normally.
+- Hotkey setup UX is clearer and safer.
+
+<!-- --------------------------- -->
+# Options Fix Summary
+
+## What was fixed
+- Enum-based options could miss category assignment because constructor flow returned early for enums.
+
+## General changes
+- Updated `Skua.Core/ViewModels/OptionContainerItemViewModel.cs`.
+- Moved `Category = option.Category;` earlier in the constructor (before the enum early-return path).
+
+## Result
+- Enum options now keep their category metadata consistently.
+- Option grouping/display behavior is now aligned with non-enum options.
+
+## New Contributors
+* @robmart made their first contribution in https://github.com/auqw/Skua/pull/37
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.2.0...1.4.3.0
+
+## What's Changed
+* fix enum options by @ArrowDev123 in https://github.com/auqw/Skua/pull/36
+* Give access to missing packets by @robmart in https://github.com/auqw/Skua/pull/37
+
+---
+
+# Skua 1.4.2.0
+## Released: February 12, 2026
+
+# Additions:
+ - `Tools > Junk Items`
+ 
+<img width="128" height="141" alt="image" src="https://github.com/user-attachments/assets/b581be1d-d021-4ea6-9acd-85b915954b6f" /> 
+
+   * A new window to tag items as junk & sell them once your done.
+   
+<img width="796" height="449" alt="image" src="https://github.com/user-attachments/assets/27ba9e2d-f547-4898-be50-255791c12bb5" />
+   
+   * A Search Feature to narrow down items to `ItemName/ItemID/Category`
+   
+ <img width="278" height="205" alt="image" src="https://github.com/user-attachments/assets/976b1601-3b48-4129-85e3-252d0fcb06dd" />
+ 
+   * Marked items will also show with the [junk] tag in the tools > grabber > inventory
+   
+<img width="322" height="252" alt="image" src="https://github.com/user-attachments/assets/87b9574c-8d57-406e-b98e-0319c99455ca" />
+
+   
+   * the `JunkItems.json` file is in `%appdata%/skua/scripts/JunkItems.json`, and can be updated and pushed by the devs to add more junk items that will be marked as junk by default -- as well as helpful lists added by the community.
+ - A small fix to the show & hide that had a potential crash related to it
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.1.1...1.4.2.0
+
+---
+
+# Skua 1.4.1.1
+## Released: February 05, 2026
+
+## What's Changed
+* Fix: Add handler for group start by @ArrowDev123 in https://github.com/auqw/Skua/pull/34
+
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.1.0...1.4.1.1
+
+---
+
+# Skua 1.4.1.0
+## Released: February 05, 2026
+
+## Changes
+- UI/account manager refresh by @ArrowDev123 in https://github.com/auqw/Skua/pull/33
+
+## New Contributors
+- @ArrowDev123 made their first contribution in https://github.com/auqw/Skua/pull/33
+
+**Full Changelog**: [`1.4.0.5...1.4.1.0`](<https://github.com/auqw/Skua/compare/1.4.0.5...1.4.1.0>)
+
+---
+
+# Skua 1.4.0.5
+## Released: January 28, 2026
+
+# Things Added
+
+## UI / Menu Changes
+- `Options > CoreBots` & the Class dropdown from the `Auto` menu
+  - Equipment & Classes are now sorted alphabetically
+
+## Tools
+- Tool for us Script-Devs / Those that wish to see a Boss/Shop that is quest locked;
+  - Available in:
+    - `Tools > Grabber > Quests`
+    - `Tools > Loader`
+  - Added a `Fake Complete` button
+    - Runs `Bot.Quests.UpdateQuest(ID)`
+
+  - **Previously** this had to be done via:
+    - `Tools > Console`
+    - Manually typing `Bot.Quests.UpdateQuest(<QuestID>);`
+
+  - **Now** you can:
+    - Open either `Tools > Loader` **or** `Tools > Grabber > Quests`
+    - For **Grabber > Quests**:
+      - Quests must already be loaded in-game
+      - Press **Grab**
+      - Select the quest
+      - Click **Fake Complete**
+    - For **Loader**:
+      - Select the quest
+      - Click **Fake Complete**
+
+  - Usage notes:
+    - Run this **outside** the map you want to see the shop/mob in, then join the map
+    - You will **not** be able to:
+      - Buy items (they are still quest locked)
+      - Complete quests you have "fake" progressed to
+    - *But* you **will** be able to see the boss/shop
+
+## Script-Dev Stuff
+- Added the rest of the `Bot.Lite.*` options for code fill-in  
+  - **Script-dev only** (normal users can ignore this)
+  - Mirrors the in-game `Options > Advanced` menu
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.0.4...1.4.0.5
+
+---
+
+# Skua 1.4.0.4
+## Released: January 23, 2026
+
+## Changes/Fixes
+
+- Compiler race conditions hopefully fixed
+- Search scripts causing a lockup should be fixed
+- Refactored Skua.AS3 for quicker navigation
+- Auras should be more reliable in advanced skills
+  - Apparently, AQW doesn't handle their expired auras, and they stay inside the aura array, thus causing overflow issues
+
+**Full Changelog**:[`1.4.0.3...1.4.0.4`](<https://github.com/auqw/Skua/compare/1.4.0.3...1.4.0.4>)
+
+---
+
+# Skua 1.4.0.3
+## Released: January 19, 2026
+
+## Actually fixed compiler
+
+### Code that was the issue:
+```cs
+Span<Range> lineRanges = stackalloc Range[256];
+```
+This only read 256 imports, while a few had more than 256, and I was not aware of that.
+
+Scripts tested:
+- `0AllClasses.cs`
+- `0AllStories.cs`
+- `0FarmerJoeDoAll.cs`
+- `0VoidHighlord.cs`
+- `JoePrepsForUltras.cs` (this is for Insert's scripts for Grim)
+
+**Full Changelog**:[`1.4.0.2...1.4.0.3`](<https://github.com/auqw/Skua/compare/1.4.0.2...1.4.0.3>)
+
+---
+
+# Skua 1.4.0.2
+## Released: January 18, 2026
+
+# Auto-Hunt & Auto-Attack Changelog
+
+Fixed:
+•  Auto-Hunt now properly moves between cells when targeted monsters are killed
+•  Auto-Hunt continues hunting same monster type after killing individual instances
+•  Priority MapID hunting now camps specific cells and waits for respawns
+•  Reduced hunt delays for faster monster targeting (1000ms → 200ms) 
+•  Optimized cell traversal to reduce unnecessary full map rescans
+
+Technical:
+•  Changed from MapID-based to name-based hunting for targeted monsters
+•  Priority MapIDs now camp single cells instead of searching multiple locations 
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.4.0.0...1.4.0.2
+
+---
+
+# Skua 1.4.0.1
+## Released: January 18, 2026
+
+- Compiler Fixed & performance "boosted" 
+ - Preload should be good ( issue was most likely the compiler.. shenanigans) 
+ - Fix crash upon clicking `usage guide` / `build guide` in about tab of manager
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.3.2...1.4.0.1
+
+---
+
+# Skua 1.4.0.0
+## Released: January 18, 2026
+
+## Changes/Fixes
+
+### [**.NET 10**](<https://dotnet.microsoft.com/en-us/download/dotnet/10.0>)  I am sorry, Windows 7 users, it was bound to happen. 
+Please go ahead and download the new net version for [Skua 1.4.0.0](<https://github.com/auqw/Skua/releases/tag/1.4.0.0>).
+
+### Compiler Changes
+- Added a check for `version: #.#.#.#` in the first 6 lines of a script.
+  - If a version number is present and it's higher than your current Skua version, it'll prompt you to update and open the Skua release page.
+    - This will stop compilation immediately so no errors are thrown
+ 
+- Added a Mutex for the compiler so only one account will compile while the others wait for that one to finish.
+
+- The compiler now builds each `//cs_include` file
+
+With these compiler changes come higher initial compile times (expected)
+Using `0FarmerJoeKitDoAll.cs` as a performance test between 1.3.3.2 and 1.4.0.0
+
+1.3.3.2: ~7 seconds
+1.4.0.0: ~14-16 seconds
+
+However, if any `Core` files update, we'll only need to recompile the one that updated; thus, consecutive compiles can get as low as ~2 seconds.
+
+## Additions
+- Tools > Loader 
+  - Added updating from the scripts repo to always have the latest if it gets updated there aswell
+  - Added `Update Range` with a textbox for a range of `QuestIDs`
+  - Added `Copy Name+IDS` output is `// {questName} | {questID}`
+
+This update is "small", however, we are dropping support for Windows 7, so I think the bump to 1.4.0.0 was a good idea
+
+**Full Changelog**: [`1.3.3.2...1.4.0.0`](<https://github.com/auqw/Skua/compare/1.3.3.2...1.4.0.0>)
+
+---
+
+# Skua 1.3.3.2
+## Released: January 14, 2026
+
+# Quest.txt is now QuestData.json and it updates from scripts [repo ](https://github.com/auqw/Scripts/blob/Skua/QuestData.json) now
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.3.1...1.3.3.2
+
+---
+
+# Skua 1.3.3.1
+## Released: January 10, 2026
+
+
+# Features/Changes
+
+### Auto-Attack | Auto-Hunt
+  - `Manual MapIDs` now work properly, and will attack MID[index 0], then MID[index 1]. If MID[index 0] respawns while MID[index 1] is alive, it will swap mobs 👍 
+
+### Packet Interceptor 
+  - Packet logging when `Log packets` is unchecked is now fixed
+
+### Compiler Changes/Script Caching
+  - Scripts get cached to `%APPDATA%/Skua/Scripts/Cached-Scripts`
+  - This improves startup time for re-running scripts (assuming `auqw/Scripts` isn't updating as you are running them)
+  - There are still planned changes to the compiler
+
+### Planned changes for the compiler
+  - Currently, the compiler takes each script we use for a certain script into one single file, then compiles that into the final running script.
+  - Example: `0NecroticSwordOfDoom.cs` uses `CoreNSOD.cs` and that needs. `CoreBots.cs` (`0NecroticSwordOfDoom`>`CoreNSOD`>`CoreBots`)
+  - This way of compiling for cached scripts is terrible. Anytime any script in that flow changes, it'll need to recompile everything.
+  - So, to remedy this, I want to change the compiler to compile each script separately
+
+### Minor Optimizations
+
+### UI Changes
+  - Accounts with tags will now align correctly
+  - Whenever you get the `443` error for scripts, a pop-up will open saying
+    - "Unable to connect to GitHub."
+    - "Please check your internet connection and try again."
+    - "If the problem persists, GitHub may be temporarily unavailable."
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.3.0...1.3.3.1
+
+---
+
+# Skua 1.3.3.0
+## Released: December 20, 2025
+
+### Changes
+ - [***"Downloaded 1 Scripts" popup***](https://imgur.com/2GnQUbI) will no longer appear when *no* scripts are actually downloaded.
+   - Minor Skill improvements ( don't ask, I don't remember).
+   - Added "Dodge" class Use Mode back, as before this, it was crashing the client when trying to save as a non-existent mode.
+ - Auras returning `NULL` during long sessions
+   - Flash function `rebuildAuraArray` - filters out null/invalid auras for all the "get aura" functions
+- Helpers > Runtime;
+   - If a quest is registered, automatically enable `Pick Drops`
+### ***__New Feature:__***
+ - [Account Tags](https://imgur.com/x4FpfUz) & conditional checks to go along with it (for us coders).
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.2.0...1.3.3.0
+
+---
+
+# Skua 1.3.2.0
+## Released: December 18, 2025
+
+### Fixes
+ - Auto > Attack/Hunt;
+   - Targeting now works properly to what you click on and doesn't stray from it.
+ - More Aura Fixes for the same issue as last time ( hopefully we're good now)
+ - Some fixes to Advanced skills
+### Additions
+ - Tools > Grabber > Inventory > Sell button; 
+   - Fixed it selling "all" of [item]
+ - Helpers > runtime;
+   - Quests can now have an optional `RewardID` ( for those "choose reward" quests), reward + accept/requirement's id will also be added.
+   - Turn-ins will now use multi-turn-in. ( more turn-ins at once, before it did it one at a time)
+ - `Bot.Quests.RegisterQuests();` can now also accept reward ids alongside the id... 
+ E.G.:
+ ```cs
+ Bot.Quests.RegisterQuests((1,1), (2,3));
+ ```
+ - Helpers > Current Drops;
+   - Search function added.
+ - Faster AA[0] for CSH/CSS/other
+ - Auto > Attack/Hunt;
+   - Faster target swapping
+   - You can insert a `MonsterMapID` array ( e.g., 1,2,3), and it'll attack them in order, going back to the beginning of the order if and when it respawns.
+
+---
+
+# Skua 1.3.1.0
+## Released: December 08, 2025
+
+## Fixes
+1. Hopefully fixed a random crash from auras
+2. Hopefully Fixed a false positive from `Skua.WPF.dll`
+4. HP, Mana, and PartyHeal percentage/absolute check actually works and saves now
+5. Jump panel causing hitches when you jump cells
+6. Party Heal actually exists and saves now
+7. "Search Scripts" would sometimes cause hitches; this **should be fixed**
+
+## Changes
+1. Login backgrounds now saves and loads from `Skua.Settings.json` instead of the separate file `background-config.json` (you will need to re-set your background)
+2. The last server you selected in the manager will now save, and next time you open the manager, it'll re-select it
+
+### Minor changes (not important)
+1. Added a flash trust file for skua
+2. Centralized version change in `Directory.Build.props`
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.0.3...1.3.1.0
+
+---
+
+# Skua 1.3.0.3
+## Released: December 03, 2025
+
+- Packet Interceptor: 
+  - now connects to the correct proxy port
+- Auras de-serialization:
+  -  *should* be fixed
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.0.2...1.3.0.3
+
+---
+
+# Skua 1.3.0.2
+## Released: November 22, 2025
+
+Fixed regex error
+
+Added Wearing bool to ItemBase to check what items we're wearing (It's good for CoreBots not removing cosmetics)
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.0.1...1.3.0.2
+
+---
+
+# Skua 1.3.0.1
+## Released: November 21, 2025
+
+Fixed the interceptor, only using port 5588, which caused us not to be able to connect to servers that didn't use that port
+updated most nuget packages which intern could help performance
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.3.0.0...1.3.0.1
+
+---
+
 # Skua 1.3.0.0
 ## Released: November 10, 2025
 
-### We've moved to a [new git](https://github.com/auqw/Skua/)
-
----
-
-# Skua 1.2.5.4
-## Released: September 12, 2025
-
-## HOTFIX FOR GET SCRIPTS
-
-
-
-**Full Changelog**: https://github.com/BrenoHenrike/Skua/compare/1.2.5.3...1.2.5.4
-
----
-
-# Skua 1.2.5.3
-## Released: September 12, 2025
-
-## HOTFIX FOR INSTALLER
-
-
-**Full Changelog**: https://github.com/BrenoHenrike/Skua/compare/1.2.5.2...1.2.5.3
-
----
-
-# Skua 1.2.5.2
-## Released: September 12, 2025
-
-## HOTFIX FOR ARCHMAGE
-
-**Full Changelog**: https://github.com/BrenoHenrike/Skua/compare/1.2.5.1...1.2.5.2
-
----
-
-# Skua 1.2.5.1
-## Released: September 03, 2025
-
 ## What's Changed
-
-## NET 9 WAS BAD FOR SKUA SO I REVERTED BACK TO NET 6 (also I actually didn't even change to net 9 for all projects that was my bad)
-### Health Check
-- anytime we pull from ScriptMonsters we pulled from MapMonsters which didn't have the dataleaf connected to it
-- added MapMonstersWithCurrentData which pulls the dataleaf from the monsters then merges it
-
-### Fixed Keybinds
-- I broke keybinds while fixing mem leaks (*still broken D:* )
-- Keybinds should only work when focus into the game now
-
-## **Full Changelog**: https://github.com/BrenoHenrike/Skua/compare/1.2.5.0...1.2.5.1
-
----
-
-# Skua 1.2.5
-## Released: September 02, 2025
-
-## What's Changed
-
-### 1. FlashUtil.cs - Flash Object Disposal Issues
-
-**Problem**: The Flash object's event handlers were not unsubscribed before disposal, and the object reference wasn't cleared.
-
-**Fix**:
-
-- Unsubscribe `FlashCall` event before disposing Flash object in `InitializeFlash()`
-- Properly clean up in `Dispose()` method
-- Set Flash reference to null after disposal
-
-### 2. ScriptInterface.cs - Thread and Event Handler Leaks
-
-**Problem**:
-
-- FlashCall event never unsubscribed
-- ScriptInterfaceThread not properly terminated
-- CancellationTokenSources not disposed
-- Static instance reference not cleared
-
-**Fix**:
-
-- Implemented full IDisposable pattern
-- Proper thread termination with timeout
-- CancellationTokenSource cleanup
-- Event handler unsubscription
-- Static reference clearing
-
-### 3. ListBoxScrollToCaretBehavior.cs - WPF Behavior Memory Leak
-
-**Problem**: CollectionChanged event subscriptions weren't properly managed, causing collections to hold references to behaviors.
-
-**Fix**:
-
-- Store reference to collection source
-- Properly unsubscribe using stored reference
-- Clear ScrollViewer reference on unload
-
-### 4. ScriptEvent.cs - Messenger Registration Leak
-
-**Problem**: Registered with StrongReferenceMessenger but never unregistered, keeping object alive indefinitely.
-
-**Fix**:
-
-- Implemented IDisposable
-- Unregister all messenger subscriptions in Dispose()
-- Clear all event handlers
-- Added proper cleanup for all events
-
-### 5. LogService.cs - TraceListener Memory Leak
-
-**Problem**: TraceListener added to global Trace.Listeners but never removed, creating permanent reference.
-
-**Fix**:
-
-- Store reference to DebugListener
-- Implemented IDisposable
-- Remove listener from Trace.Listeners in Dispose()
-- Clear log collections
-- Unregister from messenger
-
-### 6. CaptureProxy.cs - TcpClient Resource Leaks
-
-**Problem**: TcpClient instances created in loop without proper disposal on exceptions.
-
-**Fix**:
-
-- Use local variables for proper scoping
-- Ensure cleanup in catch blocks
-- Add finally blocks for connection cleanup
-- Properly handle cancellation
-
-### 7. ScriptManager.cs - Thread Management Issues
-
-**Problem**: Thread references overwritten without cleanup, no disposal pattern.
-
-**Fix**: (hopefully didn't break anything)
-
-- Thread cleanup should be added with proper join/wait
-- IDisposable pattern should be implemented
-- CancellationTokenSource proper disposal
-
-### 8. SavedAdvancedSkillsViewModel.cs - ObservableCollection Recreation
-
-**Problem**: Creates new ObservableCollection on every property access, causing memory churn and binding issues.
-
-**Fix**:
-
-- Cache ObservableCollection instance
-- Only recreate when data actually changes
-- Proper null checking and refresh logic
-
-### 9. @!HotKeyService.cs - InputBindings Memory Leak
-
-**Problem**: InputBindings added to MainWindow without proper cleanup, accumulating over time.
-
-**Fix**:
-
-- Implemented IDisposable
-- Track registered bindings in a list
-- Clear bindings before adding new ones
-- Proper cleanup in Dispose()
-
-### 10. DialogService.cs - Event Handler Exception Safety
-
-**Problem**: Event handler might not be removed if ShowDialog throws exception.
-
-**Fix**:
-
-- Added try-catch blocks around ShowDialog
-- Ensure event handler removal in all cases
-- Handler removal in catch block
-
-### 11. AutoViewModel.cs - Task.Factory Without Cancellation
-
-**Problem**: Tasks started without CancellationToken can't be properly cancelled.
-
-**Fix**:
-
-- Implemented IDisposable
-- Added CancellationTokenSource management
-- Proper task cancellation and disposal
-- Unregister from messenger in Dispose()
-
-### 12. AdvancedSkillContainer.cs - Fire-and-Forget Tasks
-
-**Problem**: Fire-and-forget tasks without error handling or cancellation.
-
-**Fix**:
-
-- Implemented IDisposable
-- Added CancellationTokenSource for save operations
-- Track save tasks for proper cleanup
-- Error handling in save operations
-
-### 13. WindowService.cs - Managed Windows Dictionary
-
-**Problem**: Windows added to dictionary but never removed when closed.
-
-**Fix**:
-
-- Implemented IDisposable
-- Add Closed event handler to remove from dictionary
-- Clean up DataContext if IDisposable
-- Dispose all managed windows on service disposal
-
-### 14. PropertyGrid.xaml.cs - PropertyChanged Weak Event
-
-**Problem**: PropertyChanged event subscription without weak references.
-
-**Fix**:
-
-- Use WeakEventManager for PropertyChanged subscriptions
-- Try-catch for safe unsubscription
-- Prevents strong references from keeping objects alive
-
-# **Full Changelog**: https://github.com/BrenoHenrike/Skua/compare/1.2.4.0...1.2.5.0
-
-## If you want to help the development of Skua you can donate by clicking on the button below:
-
-### purple/SharpTheNightmare: [![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/paypalme/sharpiiee?country.x=US&locale.x=en_US)
-
-### Breno Henrike's PayPal [![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
-### Lord Exelot's PayPal [![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.me/LordExelot)
-
----
-
-# Skua 1.2.4
-## Released: April 05, 2024
-
-## What's Changed
-* New discord links by @LordExelot in https://github.com/BrenoHenrike/Skua/pull/46
-* Auto attack fix by @SharpTheNightmare in https://github.com/BrenoHenrike/Skua/pull/52
-* Reverted this commit https://github.com/BrenoHenrike/Skua/commit/37511a5aac9986610dc43f9cf8c8bb5327e8ed3c as it caused too many issues
-* Changed the Kill/Hunt For Item method so it kills multiple monsters that may exist in the same room. https://github.com/BrenoHenrike/Skua/commit/7c919fed4ffe3e553111378fde194a3c66573ff5 and https://github.com/BrenoHenrike/Skua/commit/3b4d164f2096c3e11e660801115356fe9dfada5c
-* Changed grabber according to changes in Shops.BuyItem. Also got rid of equip freeze. https://github.com/BrenoHenrike/Skua/commit/b261e0382400e9c8edb6fb68b732c022adb22ef0
-* Added quantity parameter to BuyItem and renamed methods that loaded the shop first. https://github.com/BrenoHenrike/Skua/commit/fa8b7896a9710e1af75dcedd652b860e4aab4261
-* Added back Load Game request so it works when launching from the exe. https://github.com/BrenoHenrike/Skua/commit/249201dc7afd5d99ca76728f20353eb226e2021f
-* Make Exists method check for MapID too. https://github.com/BrenoHenrike/Skua/commit/e88d7b350abf2b989d396565ffd64264b1901718
-* Added Sound Service, for now, it only beeps. https://github.com/BrenoHenrike/Skua/commit/1afcc96bc02055d9a6ceb04ef009f96e52e6c5a6
-* Added Notify Drop Window. (Not enabled) https://github.com/BrenoHenrike/Skua/commit/59af65e114130cd3323b047ffc6383be6083da8d
-
-
-**Full Changelog**: https://github.com/BrenoHenrike/Skua/compare/1.2.3.0...1.2.4.0
-
-
-
-## New Contributors
-* @SharpTheNightmare made their first contribution in https://github.com/BrenoHenrike/Skua/pull/52
-
-
-If you want to help the development of Skua you can donate by clicking on the button below:
-
-### [Skua Creator] Breno Henrike 
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
----
-
-# Skua 1.2.3
-## Released: March 17, 2023
-
-## Fixes
-- Hunt methods work as intended again²;
-- Account Manager Login Server has a default value again;
-- Small delay between each launch to prevent file access exceptions;
-- Fixed ScriptAuto possible bug when stopping.
-
-If you want to help the development of Skua you can donate clicking in the button below:
-
-[Skua Creator] Breno Henrike
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY).
-
-[Developer] Yor Delfina
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=DMZFDRYJ5BT96)
-
----
-
-# Skua 1.2.2
-## Released: March 14, 2023
-
-## Fixes
-- Hunt methods work as intended again;
-- Server objects have their JsonConverters again;
-- CustomWindow now respects the Min* and Max* properties;
-
-## Additions
-- Account Manager accounts list has the option to show more/less columns;
-- Account Manager label to show how many accounts are selected;
-- Account Manager now allows to launch accounts and start the specified script;
-- Settings from Skua and Skua Manager now persist between versions. No more need to add accounts again;
-- ThemeService now has 2 events to help changing themes in plugins.
-
-If you want to help the development of Skua you can donate clicking in the button below:
-
-[Skua Creator] Breno Henrike
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY).
-
-[Developer] Yor Delfina
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=DMZFDRYJ5BT96)
-
----
-
-# Skua 1.2.1
-## Released: February 06, 2023
-
-## What's new?
-- **Change logs**; you can now see the changelogs from the Skua Manager.
-   - Change logs will pop up after auto update and restart Skua Manager.
-
-## Major fixes:
-- **Get Scripts Data** null values was replaced to "No description provided." and "no-tags" for tags in the client side.
-- **Shop Loader in Loader tab**; now you can load shop from the loader tab without freezing your client.
-
----
-
-# Skua 1.2
-## Released: February 04, 2023
-
-# Major Fixes:
-- Default client files location was changed to Users/Documents directory.
-- Default client update download path was changed and triggered to Users/Downloads directory.
-- Skua Installer: App shortcuts, Directory path naming, and the version upgrader.
-- New User Interface for get scripts:
-   - script infos: name, description, scriptpath, and tags
-   - tags as badge.
-- Referring above, we migrated it to the json as data source that was automatically generated by the github actions just to remove the github api limit issues.
-   - Client updates (data source)
-   - Get Scripts (data source)
-- Added some properties in Client settings:
-   - Auto update advanced skill sets;
-   - Check advanced skill sets updates;
-- Modified some name of the properties in Client Settings:
-   - Auto update scripts;
-   - Check scripts updates;
-- Fixed Client released updates for pre-releases.
-- Fixed Advanced Skill Sets bugs.
-- Fixed Skua plugin feature.
-- Fixed Account Manager Bugs
-- Fixed About Page crashes
-- For client updates I included `msi` execution, and the zip extraction is still there and not changed.
-- Modified Jump method with auto correction map padding.
-- Optimized auto attack, and auto hunt function.
-- Average optimized functions of clients by removed redundancies.
-- Remove Github Authentication temporarily.
-
-# What's new?
-- **Skua Manager Account Manager**; successfully implemented by @BrenoHenrike
-- **About Skua** detailed content about skua and etc. 
-- **Skua Installer & Auto Updates**; As based on the survey we successfully fixed the Skua Installer and also for auto update client on download new version. **Note that we are using installer anymore so maybe the old versions might give crashes because we will no longer package the product into zip file**. 
-
-
-[Artist of Skua] Breno Henrike
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY).
-
-[Developer] Yor Delfina
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=DMZFDRYJ5BT96)
-
----
-
-# Skua 1.1.4
-## Released: January 07, 2023
-
-### What's new?
-- Aura reading to be used in bot scripts like (CoreArmy: to read player auras based on the skills or consumables)
-- Auto/Check update advance skill sets settings added in the `Options > Application`
-
-### Fixed tools
-- Grabber tool
-
-### Existing feature (if you never notice this feature)
-- You can toggle show/hide Skua Bot Client window in tray
-
-### Client Changes
-- Skua manager can be now closed (process will run in background)
-   - No more multiple skua manager window on startup skua.manager.exe
-   - Tray skua options:
-        - Show Skua manager (if closed)
-        - Skua Bot AQW (launch new skua bot client instance) 
-        - Update Scripts
-        - Reset Scripts
-        - Check client options
-        - Exit  (All Skua windows manager, & bot clients will be terminated)
-        
-If you want to help the developer to make skua better just click the buttons.
-[Artist of Skua] Breno Henrike
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY).
-
-[Developer] Yor Delfina
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=DMZFDRYJ5BT96)
-
----
-
-# Skua 1.1.3.1
-## Released: January 02, 2023
-
-# Major Fixes:
-
-### Fixed issues:
-- Skua manager for client management 🛠️
-     - On close client in the skua manager:
-        - will now remove also in the skua manager cleint list;
-        - all windows from a single client will be closed (the prev issue was the child window will only close);
-     - Changes:
-         - WARNING: On close skua manager all skua clients will be closed (be careful 💀);
-- Advanced Skill Sets 🔥
-     - Rebased AdvancedSkillSets data link for auto update on launch skua;
-     - On save edited skill is now interactive no more refresh (but the refresh button is still in there for in a case)
-     - On reset skill sets is also now interactive no more refresh.
- - Bot Script paths was already fixed by  **Lord Exelot#9674**
-
-If you want to help the developer to make skua better just click the buttons.
-[Artist of Skua] Breno Henrike
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY).
-
-[Developer] Yor Delfina
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=DMZFDRYJ5BT96)
-
----
-
-# Skua 1.1.3
-## Released: December 31, 2022
-
-# Major Fixes:
-
-### Fixed issue:
-- Path of options and scripts files 📂
-- On save user defined skill sets are now dynamic 🛠
-
-### What's new?
-- Auto update skill sets but need to refresh in the skill tab to be able to update the lists skills in the user interface;
-   (but behind data skill sets process is dynamic)
-- Reset Skill Sets to default;
-
-If you want to help the developer to make skua better click the buttons.
-[Artist of Skua] Breno Henrike
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY).
-
-[Developer] Yor Delfina
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate/?hosted_button_id=DMZFDRYJ5BT96)
-
----
-
-# Skua 1.1.2.2
-## Released: December 31, 2022
-
-
-# Major fixes:
- ### Fixed large delays of the following:
-   - On Auto attack/hunt ⚔️
-   - On Stop auto attack/hunt 🛑
-   - On Equip Item 🛠️
-   - On Use skill set 🪄
-
-## *File structure was changed based on the survey result:*
-![Skua survey](https://img001.prntscr.com/file/img001/eMmSYj3QTQOOJQVrws-ZIg.png)
-
----
-
-# Skua 1.1.2.1
-## Released: December 28, 2022
-
-This is hot fix for the current issue that has been made an error from game action on start script. 
-
-Fixes: 
-- Game action type changed from non nullable to nullable to make the crash will not happen again.
-
-
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
----
-
-# Skua 1.1.2
-## Released: December 28, 2022
-
-Quite some time I don't do this, the update fixes (I hope) some small but troublesome bugs:
-
-- Hide to tray should not crash the app;
-- "GitHub API limit reached" can still happen, but all you need to do is to authenticate one time and launch Skua using the launcher tab from the Manager, after that the auth token should be saved as it was supposed to;
-- For some reason starting Auto Attack/Hunt froze the app, it will not happen anymore but it does take quite some time to start/stop, will keep that in mind for possible future updates;
-
-That's not much I would say, there is some work done that I can't publish yet that lacks testing and proper implementation, with time they will come.
-
-Also, @slypy been looking foward to help with Skua development, and before his interest in doing so, I never knew the pain in the ass it was to set up the source code to start working on it. So I uploaded the whole (even the WIP things I had going on) of it in the repo, hope that helps anyone that would like to contribute.
-
-If you want to help the development of Skua you can donate clicking in the button below:
-
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
----
-
-# Skua 1.1.1
-## Released: September 08, 2022
-
-Release to address some small problems:
-
-- Enums that make use of "_"(underscore) to generate spaces in the UI should not crash the script compilation anymore;
-- Fixed the size of script options. For some reason the cells where not taking the full width, making the fields too small to even see;
-- Map Item ID grabber take into consideration swf files that might not have the ".swf" extension, this fix a conflict with how FFDec takes arguments;
-- Options for _"Auto Update Scripts"_ and _"Check for Script Updates"_ back to the main client;
-- `IScriptServer` Relogin methods now click the server instead of sending a command straight to connect to said server, this way the "Server" in the game options will show the right server name instead of the first server you logged in.
-
-If you want to help the development of Skua you can donate clicking in the button below. To select any of the goal options (you can check then in the _"Goals"_ tab in the **Skua Manager**), put a message in the donation or message me in the Skua chat in [Discord](https://discord.io/AQWBots):
-
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
----
-
-# Skua 1.1
-## Released: September 03, 2022
-
-Thsi release comes with the Skua.Manager.exe, with it you will be able to set up your GitHub Authentication a single time, that can be persisted between client versions. To do so, you complete the authentication in the Manager and then launch Skua using the "Launchers" tab, atleast one time. The Manager will also able to notify, download and configure future updates.
-
-Fixes, additions and subtractions:
-
-- Fixed bug with Auto Relogin when using Safe Relogin;
-- Using the Interceptor doesn't trigger Auto Relogin anymore;
-- Removed options from CoreBots > Other, they were added as Script Options;
-- Added options in CoreBots > Other for Boost usage inside scripts;
-- Added ability to hide to tray for both clients;
-- Manager can Update and Reset (delete and redownload) Scripts in the Updates tab or right clicking the tray icon;
-- Goals can be tracked in the Manager;
-- Themes can be propagated from the Manager to other Launchers;
-
-If you want to help the development of Skua you can donate clicking in the button below, to select any of the options, put a message in the donation or message me in the Skua chat in [Discord](https://discord.io/AQWBots):
-
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
----
-
-# Skua 1.0.2
-## Released: August 25, 2022
-
-Did an oopsie in the last release. While trying to reduce server spam, it made the return value notc so certain, so the change to `IScriptQuest.EnsureLoad` was reverted.
-
-About the goals:
-
-25/200$ - Follower/Synchronize Clients so you can use multiple accounts;
-0/100$ - Manager so you can boot up multiple accounts with the click of a button;
-25/100$ - Script making assistant, something between Scratch (programming language) and formulary filling;
-?$ - Give me any idea, we can discuss about it and make it real.
-
-If you want to help the development of Skua you can donate clicking in the button below, to select any of the options, put a message in the donation or message me in the Skua chat in [Discord](https://discord.io/AQWBots):
-
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
-
----
-
-# Skua 1.0.1
-## Released: August 24, 2022
-
-Fixes:
-
-- Auto update would only update if there were scripts missing from the folder;
-- `IScriptQuest.IsDailyComplete` method returns the proper value;
-- Private Rooms option would be wrongly setted in CoreBots;
-- ScriptStoppingEvent now is properly fired when the script crashes;
-- `IScriptSend.PacketSpam` and `IScriptSend.ClientPacketSpam` now stop if you stop the script too;
-- `IScriptServer.EnsureRelogin` uses the right method to try to login again;
-- Scripts are shown when opening the "Get Scripts" window for the first time.
-
----
-
-# Skua 1.0
-## Released: August 20, 2022
-
-The birb is out.
-
-Everything should work as intended, next release should be mainly documentation if no bug shows up.
-
-There are some out of scope goals, they aren't planned for the normal development of Skua, but reaching them not only would help me keep motivated but also the community that I am sure would benefit from those tools.
-
-25/200$ - Follower/Synchronize Clients so you can use multiple accounts;
-0/100$ - Manager so you can boot up multiple accounts with the click of a button;
-25/100$ - Script making assistant, something between Scratch (programming language) and formulary filling;
-?$ - Give me any idea, we can discuss about it and make it real.
-
-If you want to help the development of Skua you can donate clicking in the button below, to select any of the options, put a message in the donation or message me in the Skua chat in [Discord](https://discord.io/AQWBots):
-
-[![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/donate?hosted_button_id=QVQ4Q7XSH9VBY)
+* Aura support for scripts and advskills
+* Rounded Corners for Windows 11 users
+* More memory leaks have been fixed
+* Update InventoryItem.cs by @SharpTheNightmare in https://github.com/auqw/Skua/pull/5
+* Canuseskill skill check by @SharpTheNightmare in https://github.com/auqw/Skua/pull/6
+* CollectionViewer will not have full priority by @SharpTheNightmare in https://github.com/auqw/Skua/pull/7
+* Forced skill.auto to false by @SharpTheNightmare in https://github.com/auqw/Skua/pull/11
+* Added ProcID And updated Documentation by @SharpTheNightmare in https://github.com/auqw/Skua/pull/12
+* added wikilinks (limited) by @SharpTheNightmare in https://github.com/auqw/Skua/pull/18
+* added death reset to advskills by @SharpTheNightmare in https://github.com/auqw/Skua/pull/19
+* `%LOCALAPPDATA%` config files have moved to `%APPDATA%`. The whole config system had to be written from scratch, so now the problem is that sometimes something randomly goes wrong and resets the config that just will not happen (`%APPDATA%\Skua\ManagerSettings.json` and `%APPDATA%\Skua\ClientSettings.json`)
+
+### If you know how to get your accounts from the `Skua.Manager` config folder, the new format is
+
+From this
+```xml
+<string>DisplayerName{=}AccName{=}Password</string>
+```
+to 
+```json
+"DisplayName{=}AccName{=}Password"
+```
+e.g., new config for multiple
+
+```json
+"ManagedAccounts": [
+    "User1{=}User1{=}Password1",
+    "User2{=}User2{=}Password2",
+    "User3{=}User3{=}Password3"
+  ],
+```
+## TATO JOINED SKUA TEAM!!!!
+
+**Full Changelog**: https://github.com/auqw/Skua/compare/1.2.5.4...1.3.0.0
 
 ---
 

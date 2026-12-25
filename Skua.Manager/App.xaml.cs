@@ -1,14 +1,15 @@
-﻿using CommunityToolkit.Mvvm.DependencyInjection;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
 using Skua.Core.AppStartup;
 using Skua.Core.Interfaces;
 using Skua.Core.Messaging;
+using Skua.Core.Utils;
 using Skua.Core.ViewModels;
 using Skua.Core.ViewModels.Manager;
-using Skua.Manager.Properties;
 using Skua.WPF.Services;
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -25,34 +26,46 @@ public partial class App : Application
 
     public App()
     {
+
+        Services = ConfigureServices();
+        Services.GetRequiredService<ISettingsService>().SetApplicationVersion();
+        FlashTrustManager.EnsureTrustFile();
+
         InitializeComponent();
         SingleInstanceWatcher();
 
-        if (Settings.Default.UpgradeRequired)
-        {
-            Settings.Default.Upgrade();
-            Settings.Default.UpgradeRequired = false;
-            Settings.Default.Save();
-        }
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string targetPath = Path.Combine(appData, "Skua");
 
-        Services = ConfigureServices();
         Services.GetRequiredService<IClientFilesService>().CreateDirectories();
         Services.GetRequiredService<IClientFilesService>().CreateFiles();
 
         _ = Services.GetRequiredService<IThemeService>();
-        var settings = Services.GetRequiredService<ISettingsService>();
+        ISettingsService settings = Services.GetRequiredService<ISettingsService>();
+        IGetScriptsService getScripts = Services.GetRequiredService<IGetScriptsService>();
 
         Dispatcher.ShutdownStarted += Dispatcher_ShutdownStarted;
         StrongReferenceMessenger.Default.Register<App, UpdateFinishedMessage>(this, CloseManager);
-        if (Settings.Default.CheckClientUpdates)
+
+        if (settings.Get<bool>("CheckClientUpdates"))
         {
             Task.Run(async () =>
             {
-                var updateVM = Ioc.Default.GetRequiredService<ClientUpdatesViewModel>();
+                ClientUpdatesViewModel updateVM = Ioc.Default.GetRequiredService<ClientUpdatesViewModel>();
                 await updateVM.Refresh();
+            });
+        }
 
-                if (updateVM.UpdateVisible && Ioc.Default.GetRequiredService<IDialogService>().ShowMessageBox("New update available, download?", "Update Available", true) == true)
-                    await updateVM.Update();
+        if (settings.Get<bool>("CheckBotScriptsUpdates"))
+        {
+            Task.Factory.StartNew(async () =>
+            {
+                await getScripts.GetScriptsAsync(null, default);
+
+                if ((getScripts.Missing > 0 || getScripts.Outdated > 0) && settings.Get<bool>("AutoUpdateBotScripts"))
+                {
+                    int count = await getScripts.DownloadAllWhereAsync(s => !s.Downloaded || s.Outdated);
+                }
             });
         }
     }
@@ -60,9 +73,6 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-
-        // Don't register managed windows immediately - let them be registered lazily when needed
-        // This prevents early activation of ViewModels like ScriptRepoManagerViewModel
 
         bool isChangeLogActivated = Services.GetRequiredService<ISettingsService>().Get<bool>("ChangeLogActivated");
         if (!isChangeLogActivated)
@@ -89,11 +99,11 @@ public partial class App : Application
         {
             while (_eventWaitHandle.WaitOne())
             {
-                Current.Dispatcher.BeginInvoke((Action)(() =>
+                Current.Dispatcher.BeginInvoke(() =>
                 {
                     if (Current.MainWindow != null)
                     {
-                        var mainWindow = Current.MainWindow;
+                        Window mainWindow = Current.MainWindow;
                         if (mainWindow.WindowState == WindowState.Minimized || mainWindow.Visibility != Visibility.Visible)
                         {
                             mainWindow.Show();
@@ -105,7 +115,7 @@ public partial class App : Application
                         mainWindow.Topmost = false;
                         mainWindow.Focus();
                     }
-                }));
+                });
             }
         })
         .Start();
@@ -121,7 +131,7 @@ public partial class App : Application
         Application.Current.Shutdown();
     }
 
-    public new static App Current => (App)Application.Current;
+    public static new App Current => (App)Application.Current;
 
     public IServiceProvider Services { get; }
 

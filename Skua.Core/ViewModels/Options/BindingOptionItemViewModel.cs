@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Input;
 using Skua.Core.Interfaces;
 using System.ComponentModel;
 
@@ -9,6 +9,7 @@ public class BindingOptionItemViewModel<TDisplay, TOptionBindingTarget> : Comman
 {
     private readonly string _binding;
     private readonly TOptionBindingTarget _options;
+    private bool _disposed;
 
     public BindingOptionItemViewModel(string content, string binding, TOptionBindingTarget options, IRelayCommand command) : base(content, command, typeof(TDisplay))
     {
@@ -42,7 +43,15 @@ public class BindingOptionItemViewModel<TDisplay, TOptionBindingTarget> : Comman
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+
         _options.PropertyChanged -= Option_PropertyChanged;
         GC.SuppressFinalize(this);
+    }
+
+    ~BindingOptionItemViewModel()
+    {
+        Dispose();
     }
 }

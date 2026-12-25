@@ -61,44 +61,92 @@ public class ScriptHunt : IScriptHunt
 
     private int _lastHuntTick;
 
-    public void Monster(string name) => _Hunt(name, null);
+    public void Monster(string name)
+    {
+        _Hunt(name, null);
+    }
 
-    public void Monster(string name, CancellationToken? token) => _Hunt(name, token);
+    public void Monster(string name, CancellationToken? token)
+    {
+        _Hunt(name, token);
+    }
 
-    public void Monster(int id) => _Hunt(id, null);
+    public void Monster(int id)
+    {
+        _Hunt(id, null);
+    }
 
-    public void Monster(int id, CancellationToken? token) => _Hunt(id, token);
+    public void Monster(int id, CancellationToken? token)
+    {
+        _Hunt(id, token);
+    }
 
-    public void Monster(Monster monster) => _Hunt(monster.ID, null);
+    public void Monster(Monster monster)
+    {
+        _Hunt(monster.ID, null);
+    }
 
-    public void Monster(Monster monster, CancellationToken? token) => _Hunt(monster.ID, token);
+    public void Monster(Monster monster, CancellationToken? token)
+    {
+        _Hunt(monster.ID, token);
+    }
 
-    public void WithPriority(string name, HuntPriorities priority) => _HuntWithPriority(name, priority, null);
+    public void WithPriority(string name, HuntPriorities priority)
+    {
+        _HuntWithPriority(name, priority, null);
+    }
 
-    public void WithPriority(string name, HuntPriorities priority, CancellationToken? token) => _HuntWithPriority(name, priority, token);
+    public void WithPriority(string name, HuntPriorities priority, CancellationToken? token)
+    {
+        _HuntWithPriority(name, priority, token);
+    }
 
-    public void WithPriority(Monster monster, HuntPriorities priority) => _HuntWithPriority(monster.ID, priority, null);
+    public void WithPriority(Monster monster, HuntPriorities priority)
+    {
+        _HuntWithPriority(monster.ID, priority, null);
+    }
 
-    public void WithPriority(Monster monster, HuntPriorities priority, CancellationToken? token) => _HuntWithPriority(monster.ID, priority, token);
+    public void WithPriority(Monster monster, HuntPriorities priority, CancellationToken? token)
+    {
+        _HuntWithPriority(monster.ID, priority, token);
+    }
 
-    public void WithPriority(int id, HuntPriorities priority) => _HuntWithPriority(id, priority, null);
+    public void WithPriority(int id, HuntPriorities priority)
+    {
+        _HuntWithPriority(id, priority, null);
+    }
 
-    public void WithPriority(int id, HuntPriorities priority, CancellationToken? token) => _HuntWithPriority(id, priority, token);
+    public void WithPriority(int id, HuntPriorities priority, CancellationToken? token)
+    {
+        _HuntWithPriority(id, priority, token);
+    }
 
     private void _Hunt(string name, CancellationToken? token)
     {
         string[] names = name.Split('|');
         while ((!token?.IsCancellationRequested ?? true) && !Manager.ShouldExit)
         {
-            List<string> cells = names.SelectMany(n => Monsters.GetLivingMonsterCells(n)).Distinct().ToList();
+            HashSet<string> cellsSet = new();
+            foreach (string n in names)
+            {
+                foreach (string cell in Monsters.GetLivingMonsterCells(n))
+                    cellsSet.Add(cell);
+            }
+            List<string> cells = new(cellsSet);
 
             if (cells.Count == 0)
-                cells = names.SelectMany(n => Monsters.GetLivingMonsterDataLeafCells(n)).Distinct().ToList();
-
-            foreach (string cell in cells)
             {
-                if (token?.IsCancellationRequested ?? false)
-                    break;
+                cellsSet.Clear();
+                foreach (string n in names)
+                {
+                    foreach (string cell in Monsters.GetLivingMonsterDataLeafCells(n))
+                        cellsSet.Add(cell);
+                }
+                cells = new(cellsSet);
+            }
+
+            foreach (string cell in cells.TakeWhile(cell => !(token?.IsCancellationRequested ?? false)))
+            {
                 if ((!cells.Contains(Player.Cell) || cell != Player.Cell) && (!token?.IsCancellationRequested ?? true))
                 {
                     if (Environment.TickCount - _lastHuntTick < Options.HuntDelay)
@@ -133,10 +181,8 @@ public class ScriptHunt : IScriptHunt
             if (cells.Count == 0)
                 cells = Monsters.GetLivingMonsterDataLeafCells(id);
 
-            foreach (string cell in cells)
+            foreach (string cell in cells.TakeWhile(cell => !(token?.IsCancellationRequested ?? false)))
             {
-                if (token?.IsCancellationRequested ?? false)
-                    break;
                 if (!cells.Contains(Player.Cell) && (!token?.IsCancellationRequested ?? true))
                 {
                     if (Environment.TickCount - _lastHuntTick < Options.HuntDelay)
@@ -166,9 +212,12 @@ public class ScriptHunt : IScriptHunt
             _Hunt(name, token);
             return;
         }
+        string[] names = name.Split('|');
+        for (int i = 0; i < names.Length; i++)
+            names[i] = names[i].ToLower();
+
         while ((!token?.IsCancellationRequested ?? true) && !Manager.ShouldExit)
         {
-            string[] names = name.Split('|').Select(x => x.ToLower()).ToArray();
             IOrderedEnumerable<Monster> ordered = Monsters.MapMonsters.OrderBy(x => 0);
             if (priority.HasFlag(HuntPriorities.HighHP))
                 ordered = ordered.OrderByDescending(x => x.HP);
@@ -191,9 +240,13 @@ public class ScriptHunt : IScriptHunt
                         Map.Jump(target.Cell, "Left");
                         _lastHuntTick = Environment.TickCount;
                     }
-                    Kill.Monster(target.MapID, token);
+
+                    Kill.Monster(target.ID, token);
                     return;
                 }
+
+                Kill.Monster(target.MapID, token);
+                return;
             }
             Thread.Sleep(200);
         }
@@ -230,9 +283,13 @@ public class ScriptHunt : IScriptHunt
                         Map.Jump(target.Cell, "Left");
                         _lastHuntTick = Environment.TickCount;
                     }
+
                     Kill.Monster(target.ID, token);
                     return;
                 }
+
+                Kill.Monster(target.ID, token);
+                return;
             }
             Thread.Sleep(200);
         }
@@ -249,7 +306,13 @@ public class ScriptHunt : IScriptHunt
         _ctsHunt = new();
         _item = (item, quantity, tempItem);
         string[] names = name.Split('|');
-        List<string> cells = names.SelectMany(n => Monsters.GetLivingMonsterDataLeafCells(n)).Distinct().ToList();
+        HashSet<string> cellsSet = new();
+        foreach (string n in names)
+        {
+            foreach (string cell in Monsters.GetLivingMonsterDataLeafCells(n))
+                cellsSet.Add(cell);
+        }
+        List<string> cells = new(cellsSet);
 
         StrongReferenceMessenger.Default.Register<ScriptHunt, ItemDroppedMessage, int>(this, (int)MessageChannels.GameEvents, ItemDropped);
         try
@@ -309,7 +372,7 @@ public class ScriptHunt : IScriptHunt
         if (message.Item.Name != recipient._item.name)
             return;
 
-        if (message.AddedToInv && !message.Item.Temp && message.QuantityNow >= recipient._item.quantity)
+        if (message is { AddedToInv: true, Item.Temp: false } && message.QuantityNow >= recipient._item.quantity)
         {
             recipient._ctsHunt?.Cancel();
             return;

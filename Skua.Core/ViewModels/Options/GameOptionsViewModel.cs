@@ -29,12 +29,21 @@ public class GameOptionsViewModel : BotControlViewModelBase
     }
 
     public List<DisplayOptionItemViewModelBase> GameOptions { get; }
-    public List<string> ServersList => _servers.CachedServers.Select(s => s.Name).ToList();
+    public List<string> ServersList
+    {
+        get
+        {
+            List<string> servers = new(_servers.CachedServers.Count);
+            foreach (Server server in _servers.CachedServers)
+                servers.Add(server.Name);
+            return servers;
+        }
+    }
     private string? _selectedServer;
 
     public string? SelectedServer
     {
-        get { return _selectedServer; }
+        get => _selectedServer;
         set
         {
             if (SetProperty(ref _selectedServer, value) && value is not null && _options.ReloginServer != value)
@@ -46,8 +55,7 @@ public class GameOptionsViewModel : BotControlViewModelBase
 
     public int Columns
     {
-        get { return _columns; }
-        set { SetProperty(ref _columns, value); }
+        get => _columns; set => SetProperty(ref _columns, value);
     }
 
     public IRelayCommand ResetOptionsCommand { get; }

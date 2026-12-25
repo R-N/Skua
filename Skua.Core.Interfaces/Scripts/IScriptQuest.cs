@@ -3,6 +3,16 @@ using System.ComponentModel;
 
 namespace Skua.Core.Interfaces;
 
+/// <summary>
+/// Defines the contract for managing, tracking, and automating quest-related operations for a player, including
+/// accepting, completing, registering, and querying quests.
+/// </summary>
+/// <remarks>
+/// The <see cref="IScriptQuest"/> interface provides methods and properties to interact with quests in a session, such
+/// as loading quest data, checking quest status, and automating quest completion. It supports both individual and batch
+/// operations, and exposes collections for active, completed, and cached quests. Implementations should notify property
+/// changes via <see cref="INotifyPropertyChanged"/>.
+/// </remarks>
 public interface IScriptQuest : INotifyPropertyChanged
 {
     /// <summary>
@@ -41,13 +51,24 @@ public interface IScriptQuest : INotifyPropertyChanged
     IEnumerable<int> Registered { get; }
 
     /// <summary>
+    /// Dictionary of registered quest IDs and their corresponding reward IDs.
+    /// </summary>
+    IReadOnlyDictionary<int, int> RegisteredRewards { get; }
+
+    /// <summary>
     /// Register quests to be completed while doing another actions, this enables the possibility to complete quests while in combat.
     /// </summary>
     /// <param name="ids">Quests to be completed.</param>
     void RegisterQuests(params int[] ids);
 
     /// <summary>
-    /// Unegister quests so they are not automatically completed.
+    /// Register quests with specific reward choices to be completed while doing another actions.
+    /// </summary>
+    /// <param name="quests">Quest ID and reward ID pairs. Use -1 for reward ID to auto-select.</param>
+    void RegisterQuests(params (int questId, int rewardId)[] quests);
+
+    /// <summary>
+    /// Unregister quests so they are not automatically completed.
     /// </summary>
     /// <param name="ids">Quests to be removed.</param>
     void UnregisterQuests(params int[] ids);
@@ -104,7 +125,11 @@ public interface IScriptQuest : INotifyPropertyChanged
     /// <param name="id">ID of the quest.</param>
     /// <param name="itemId">ID of the item chosen when the quest is turned in.</param>
     /// <param name="special">Whether the quest is marked 'special' or not.</param>
-    /// <remarks>The <paramref name="itemId"/> can be used to acquire a particular item when there is a choice of rewards from the quest. For example, in the Voucher Item: Totem of Nulgath quest, you are given the choice of getting a Totem of Nulgath or 10 Gems of Nulgath.</remarks>
+    /// <remarks>
+    /// The <paramref name="itemId"/> can be used to acquire a particular item when there
+    /// is a choice of rewards from the quest. For example, in the Voucher Item: Totem of Nulgath quest,
+    /// you are given the choice of getting a Totem of Nulgath or 10 Gems of Nulgath.
+    /// </remarks>
     bool Complete(int id, int itemId = -1, bool special = false);
 
     /// <summary>
@@ -204,7 +229,7 @@ public interface IScriptQuest : INotifyPropertyChanged
     /// </summary>
     /// <param name="id">The ID of the quest to get.</param>
     /// <param name="quest">The quest object to set as the result.</param>
-    /// <returns>True if the quest is loaded and quest was set succesfully.</returns>
+    /// <returns>True if the quest is loaded and quest was set successfully.</returns>
     bool TryGetQuest(int id, out Quest? quest);
 
     /// <summary>
@@ -221,13 +246,13 @@ public interface IScriptQuest : INotifyPropertyChanged
     void UpdateQuest(int value, int slot);
 
     /// <summary>
-    /// Load the quests into the <see cref="Cached"/> list from the Quests.txt.
+    /// Load the quests into the <see cref="Cached"/> list from the QuestData.json.
     /// </summary>
     /// <returns></returns>
     void LoadCachedQuests();
 
     /// <summary>
-    /// Quests a list of <see cref="QuestData"/> from the Quests.txt file.
+    /// Quests a list of <see cref="QuestData"/> from the QuestData.json file.
     /// </summary>
     /// <param name="start">The starting ID.</param>
     /// <param name="count">How many will be taken.</param>
@@ -235,7 +260,7 @@ public interface IScriptQuest : INotifyPropertyChanged
     List<QuestData> GetCachedQuests(int start, int count);
 
     /// <summary>
-    /// Quests a list of <see cref="QuestData"/> from the Quests.txt file.
+    /// Quests a list of <see cref="QuestData"/> from the QuestData.json file.
     /// </summary>
     /// <param name="ids">IDs to get.</param>
     /// <returns></returns>

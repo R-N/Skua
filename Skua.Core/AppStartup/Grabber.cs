@@ -31,6 +31,7 @@ internal class Grabber
         List<GrabberTaskViewModel> questCommands = new(baseQuestCommands)
         {
             new("Register", RegisterQuests),
+            new("Fake Complete", UpdateQuest),
             new("Unregister All", async (i, p, t) =>
             {
                 p.Report("Working...");
@@ -42,6 +43,7 @@ internal class Grabber
         {
             new("Equip", EquipItems),
             new("Sell", SellItem),
+            new("Sell All", SellAllItems),
             new("To Bank", InvToBank)
         };
         List<GrabberTaskViewModel> mapMonstersCommands = new()
@@ -55,16 +57,16 @@ internal class Grabber
         };
         return new List<GrabberListViewModel>()
         {
-            new GrabberListViewModel("Shop Items", grabberService, GrabberTypes.Shop_Items, new GrabberTaskViewModel("Buy", BuyItems), true),
-            new GrabberListViewModel("Shop IDs", grabberService, GrabberTypes.Shop_IDs, new GrabberTaskViewModel("Load Shop", LoadShop), false),
-            new GrabberListViewModel("Quests", grabberService, GrabberTypes.Quests, questCommands, true),
-            new GrabberListViewModel("Inventory", grabberService, GrabberTypes.Inventory_Items, inventoryCommands, true),
-            new GrabberListViewModel("House Inventory", grabberService, GrabberTypes.House_Inventory_Items, new GrabberTaskViewModel("To Bank", HouseInvToBank), true),
-            new GrabberListViewModel("Temp Inventory", grabberService, GrabberTypes.Temp_Inventory_Items, false),
-            new GrabberListViewModel("Bank Items", grabberService, GrabberTypes.Bank_Items, new GrabberTaskViewModel("To Inventory", BankToInv), true),
-            new GrabberListViewModel("Cell Monsters", grabberService, GrabberTypes.Cell_Monsters, new GrabberTaskViewModel("Kill", KillMonster), true),
-            new GrabberListViewModel("Map Monsters", grabberService, GrabberTypes.Map_Monsters, mapMonstersCommands, true),
-            new GrabberListViewModel("GetMap Item IDs", grabberService, GrabberTypes.GetMap_Item_IDs, mapItemCommands, true)
+            new("Shop Items", grabberService, GrabberTypes.Shop_Items, new GrabberTaskViewModel("Buy", BuyItems), true),
+            new("Shop IDs", grabberService, GrabberTypes.Shop_IDs, new GrabberTaskViewModel("Load Shop", LoadShop), false),
+            new("Quests", grabberService, GrabberTypes.Quests, questCommands, true),
+            new("Inventory", grabberService, GrabberTypes.Inventory_Items, inventoryCommands, true),
+            new("House Inventory", grabberService, GrabberTypes.House_Inventory_Items, new GrabberTaskViewModel("To Bank", HouseInvToBank), true),
+            new("Temp Inventory", grabberService, GrabberTypes.Temp_Inventory_Items, false),
+            new("Bank Items", grabberService, GrabberTypes.Bank_Items, new GrabberTaskViewModel("To Inventory", BankToInv), true),
+            new("Cell Monsters", grabberService, GrabberTypes.Cell_Monsters, new GrabberTaskViewModel("Kill", KillMonster), true),
+            new("Map Monsters", grabberService, GrabberTypes.Map_Monsters, mapMonstersCommands, true),
+            new("GetMap Item IDs", grabberService, GrabberTypes.GetMap_Item_IDs, mapItemCommands, true)
         };
     }
 
@@ -77,20 +79,19 @@ internal class Grabber
         }
 
         List<MapItem> mapItems = i.Cast<MapItem>().ToList();
-        var map = Ioc.Default.GetService<IScriptMap>()!;
-        var dialogService = Ioc.Default.GetService<IDialogService>()!;
-        if (mapItems.Count == 1)
-            p.Report($"Getting Map Item [{mapItems[0].ID}, input quantity...");
-        else
-            p.Report($"Getting {mapItems.Count} Map Items, input quantity...");
-        InputDialogViewModel diag = new($"{(mapItems.Count == 1 ? $"Getting {mapItems[0].ID}" : $"Getting {mapItems.Count} Map Items")}", $"Quantity:");
-        if (dialogService.ShowDialog(diag) != true)
+        IScriptMap map = Ioc.Default.GetService<IScriptMap>()!;
+        IDialogService dialogService = Ioc.Default.GetService<IDialogService>()!;
+        p.Report(mapItems.Count == 1
+            ? $"Getting Map Item [{mapItems[0].ID}, input quantity..."
+            : $"Getting {mapItems.Count} Map Items, input quantity...");
+        InputDialogViewModel dialog = new($"{(mapItems.Count == 1 ? $"Getting {mapItems[0].ID}" : $"Getting {mapItems.Count} Map Items")}", $"Quantity:");
+        if (dialogService.ShowDialog(dialog) != true)
         {
             p.Report("Cancelled.");
             return;
         }
 
-        if (!int.TryParse(diag.DialogTextInput, out int result))
+        if (!int.TryParse(dialog.DialogTextInput, out int result))
             return;
         try
         {
@@ -126,7 +127,7 @@ internal class Grabber
         }
 
         Monster monster = i.Cast<Monster>().ToList()[0];
-        var map = Ioc.Default.GetService<IScriptMap>()!;
+        IScriptMap map = Ioc.Default.GetService<IScriptMap>()!;
         try
         {
             await Task.Run(() => map.Jump(monster.Cell, "Left"), t);
@@ -159,12 +160,12 @@ internal class Grabber
                     return;
                 }
 
-                for (int index = 0; index < monsters.Count; index++)
+                foreach (Monster t1 in monsters)
                 {
-                    p.Report($"Killing {monsters[index].Name}.");
-                    Kill(monsters[index], t);
+                    p.Report($"Killing {t1.Name}.");
+                    Kill(t1, t);
                     await Task.Delay(1000, t);
-                    p.Report($"Killed {monsters[index].Name}.");
+                    p.Report($"Killed {t1.Name}.");
                 }
             }, t);
         }
@@ -174,7 +175,9 @@ internal class Grabber
                 p.Report("Task cancelled.");
         }
 
-        void Kill(Monster monster, CancellationToken token)
+        return;
+
+        static void Kill(Monster monster, CancellationToken token)
         {
             if (monster.Cell != Ioc.Default.GetService<IScriptPlayer>()!.Cell)
                 Ioc.Default.GetService<IScriptMap>()!.Jump(monster.Cell, "Left");
@@ -208,6 +211,55 @@ internal class Grabber
         await DefaultQuestTask("Showing", Ioc.Default.GetService<IScriptQuest>()!.Load, i, p, t);
     }
 
+    private static async Task UpdateQuest(IList<object>? i, IProgress<string> p, CancellationToken t)
+    {
+        if (i is null || i.Count == 0)
+        {
+            p.Report("No quests found/selected.");
+            return;
+        }
+
+        if (i.Count != 1)
+        {
+            p.Report("Please select exactly one quest to complete.");
+            return;
+        }
+
+        int questId = i.First() switch
+        {
+            Quest quest => quest.ID,
+            MapItem mapItem => mapItem.QuestID,
+            _ => 0
+        };
+
+        string questName = i.First() switch
+        {
+            Quest quest => quest.Name,
+            MapItem mapItem => $"Map Item Quest [{mapItem.QuestID}]",
+            _ => "unknown"
+        };
+
+        if (questId == 0)
+        {
+            p.Report("Invalid quest selected.");
+            return;
+        }
+
+        try
+        {
+            p.Report($"Fake completing {questName}...");
+            await Task.Run(() => Ioc.Default.GetService<IScriptQuest>()!.UpdateQuest(questId), t);
+            p.Report($"Fake completed {questName}.");
+        }
+        catch
+        {
+            if (t.IsCancellationRequested)
+                p.Report("Task cancelled.");
+            else
+                p.Report("Failed to complete quest.");
+        }
+    }
+
     private static async Task DefaultQuestTask(string identifier, Action<int[]> action, IList<object>? i, IProgress<string> p, CancellationToken t)
     {
         if (i is null || i.Count == 0)
@@ -215,23 +267,20 @@ internal class Grabber
             p.Report("No quests found/selected.");
             return;
         }
-        IEnumerable<int>? questIds = null;
-        switch (i.First())
-        {
-            case Quest:
-                questIds = i.Cast<Quest>().Select(q => q.ID);
-                break;
 
-            case MapItem:
-                questIds = i.Cast<MapItem>().Select(m => m.QuestID);
-                break;
-        }
+        IEnumerable<int>? questIds = i.First() switch
+        {
+            Quest => i.Cast<Quest>().Select(q => q.ID),
+            MapItem => i.Cast<MapItem>().Select(m => m.QuestID),
+            _ => null
+        };
         try
         {
             if (questIds is not null)
             {
-                p.Report($"{identifier} {questIds.Count()} quests...");
-                await Task.Run(() => action(questIds.ToArray()), t);
+                IEnumerable<int> enumerable = questIds as int[] ?? questIds.ToArray();
+                p.Report($"{identifier} {enumerable.Count()} quests...");
+                await Task.Run(() => action(enumerable.ToArray()), t);
                 p.Report("Finished.");
             }
         }
@@ -270,28 +319,28 @@ internal class Grabber
             p.Report("No items found/selected.");
             return;
         }
-        var dialogService = Ioc.Default.GetService<IDialogService>()!;
-        var shop = Ioc.Default.GetService<IScriptShop>()!;
-        var player = Ioc.Default.GetService<IScriptPlayer>()!;
+        IDialogService dialogService = Ioc.Default.GetService<IDialogService>()!;
+        IScriptShop shop = Ioc.Default.GetService<IScriptShop>()!;
+        IScriptPlayer player = Ioc.Default.GetService<IScriptPlayer>()!;
 
         List<ShopItem> items = i.Cast<ShopItem>().ToList();
         if (items.Count == 1)
         {
             ShopItem item = items[0];
-            if (item.Coins && item.Cost > 0)
+            if (item is { Coins: true, Cost: > 0 })
             {
                 ACWarning(p, dialogService);
                 return;
             }
             p.Report($"Buying {item.Name}, input quantity...");
-            InputDialogViewModel diag = new($"Buying {item.Name}", $"Buy quantity (Cost: {item.Cost} {(item.Coins ? "AC" : "Gold")})");
-            if (dialogService.ShowDialog(diag) != true)
+            InputDialogViewModel dialog = new($"Buying {item.Name}", $"Buy quantity (Cost: {item.Cost} {(item.Coins ? "AC" : "Gold")})");
+            if (dialogService.ShowDialog(dialog) != true)
             {
                 p.Report("Cancelled.");
                 return;
             }
 
-            if (!int.TryParse(diag.DialogTextInput, out int result))
+            if (!int.TryParse(dialog.DialogTextInput, out int result))
                 return;
 
             if (result > item.MaxStack)
@@ -316,10 +365,17 @@ internal class Grabber
             }
         }
 
-        List<ShopItem> coinItems = items.Where(i => i.Coins).ToList();
-        List<ShopItem> goldItems = items.Where(i => !i.Coins).ToList();
+        List<ShopItem> coinItems = new();
+        List<ShopItem> goldItems = new();
+        foreach (ShopItem item in items)
+        {
+            if (item.Coins)
+                coinItems.Add(item);
+            else
+                goldItems.Add(item);
+        }
 
-        if (coinItems.Count > 0 && coinItems.Sum(i => i.Cost) > 0)
+        if (coinItems.Count > 0 && coinItems.Sum(item => item.Cost) > 0)
         {
             ACWarning(p, dialogService);
             return;
@@ -347,7 +403,9 @@ internal class Grabber
                 p.Report("Task cancelled.");
         }
 
-        void ACWarning(IProgress<string> p, IDialogService dialogService)
+        return;
+
+        static void ACWarning(IProgress<string> p, IDialogService dialogService)
         {
             p.Report("AC item - Cancelled");
             dialogService.ShowMessageBox("Don't use this to buy AC items that aren't 0 AC.", "AC Item");
@@ -356,7 +414,7 @@ internal class Grabber
 
     private static async Task SellItem(IList<object>? i, IProgress<string> p, CancellationToken t)
     {
-        var dialogService = Ioc.Default.GetService<IDialogService>()!;
+        IDialogService dialogService = Ioc.Default.GetService<IDialogService>()!;
         if (i is null || i.Count == 0)
         {
             p.Report("No items found/selected.");
@@ -375,33 +433,56 @@ internal class Grabber
             return;
         }
         p.Report($"Selling {item.Name}, input quantity...");
-        var shop = Ioc.Default.GetService<IScriptShop>()!;
+        IScriptShop shop = Ioc.Default.GetService<IScriptShop>()!;
         try
         {
-            InputDialogViewModel diag = new($"Selling {item.Name}", $"Sell quantity (Currently has: {(item.Category == ItemCategory.Class ? 1 : item.Quantity)})");
-            if (dialogService.ShowDialog(diag) != true)
+            InputDialogViewModel dialog = new($"Selling {item.Name}", $"Sell quantity (Currently has: {(item.Category == ItemCategory.Class ? 1 : item.Quantity)})");
+            if (dialogService.ShowDialog(dialog) != true)
             {
                 p.Report("Cancelled.");
                 return;
             }
 
-            if (!int.TryParse(diag.DialogTextInput, out int result))
+            if (!int.TryParse(dialog.DialogTextInput, out int result))
                 return;
-            if (result == 1)
-            {
-                await Task.Run(() => shop.SellItem(item.ID), t);
-                p.Report($"Sold {result} {item.Name}");
-                return;
-            }
 
-            for (int index = 0; index < result; index++)
-            {
-                await Task.Run(() => shop.SellItem(item.ID), t);
-                p.Report($"Sold {index + 1}");
-                if (index != result - 1)
-                    await Task.Delay(1000, t);
-            }
+            await Task.Run(() => shop.SellItem(item.ID, result), t);
             p.Report($"Sold {result} {item.Name}");
+        }
+        catch
+        {
+            if (t.IsCancellationRequested)
+                p.Report("Task cancelled.");
+        }
+    }
+
+    private static async Task SellAllItems(IList<object>? i, IProgress<string> p, CancellationToken t)
+    {
+        IDialogService dialogService = Ioc.Default.GetService<IDialogService>()!;
+        if (i is null || i.Count == 0)
+        {
+            p.Report("No items found/selected.");
+            return;
+        }
+        if (i.Count > 1)
+        {
+            p.Report("Warning");
+            dialogService.ShowMessageBox($"ATTENTION - {i.Count} items selected!\nPlease sell 1 item at a time to prevent losses.", "Selling item - Warning");
+            return;
+        }
+        InventoryItem item = i.Cast<InventoryItem>().First();
+        if (item.Equipped)
+        {
+            dialogService.ShowMessageBox("Cannot sell equipped item.", "Sell item");
+            return;
+        }
+        IScriptShop shop = Ioc.Default.GetService<IScriptShop>()!;
+        try
+        {
+            int quantity = item.Category == ItemCategory.Class ? 1 : item.Quantity;
+            p.Report($"Selling all {quantity} {item.Name}");
+            await Task.Run(() => shop.SellItem(item.ID), t);
+            p.Report($"Sold {quantity} {item.Name}");
         }
         catch
         {

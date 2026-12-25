@@ -13,11 +13,13 @@ namespace Skua.Core.ViewModels;
 
 public partial class PacketInterceptorViewModel : BotControlViewModelBase
 {
-    public PacketInterceptorViewModel(ICaptureProxy gameProxy, IScriptServers server)
+
+    public PacketInterceptorViewModel(IEnumerable<PacketLogFilterViewModel> filters, ICaptureProxy gameProxy, IScriptServers server)
         : base("Packet Interceptor")
     {
         _gameProxy = gameProxy;
         _server = server;
+        _packetFilters = filters.ToList();
         ClearPacketsCommand = new RelayCommand(Packets.Clear);
         SynchronizationContext? context = SynchronizationContext.Current;
         void addFunc(InterceptedPacketViewModel st) => context?.Send(obj => Packets.Add((InterceptedPacketViewModel)obj!), st);
@@ -41,11 +43,14 @@ public partial class PacketInterceptorViewModel : BotControlViewModelBase
     [ObservableProperty]
     private RangedObservableCollection<InterceptedPacketViewModel> _packets = new();
 
+    [ObservableProperty]
+    private List<PacketLogFilterViewModel> _packetFilters;
+
     private bool _isLogging;
 
     public bool IsLogging
     {
-        get { return _isLogging; }
+        get => _isLogging;
         set
         {
             if (SetProperty(ref _isLogging, value))
@@ -58,9 +63,20 @@ public partial class PacketInterceptorViewModel : BotControlViewModelBase
         }
     }
 
+    ~PacketInterceptorViewModel()
+    {
+        _logger?.Dispose();
+    }
+
     public bool Running => _gameProxy.Running;
     public List<Server> ServerList => _server.CachedServers;
     public IRelayCommand ClearPacketsCommand { get; }
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        _packetFilters.ForEach(f => f.IsChecked = false);
+    }
 
     [RelayCommand]
     private void ConnectInterceptor()
@@ -75,15 +91,16 @@ public partial class PacketInterceptorViewModel : BotControlViewModelBase
         if (SelectedServer is null)
             return;
 
-        var options = Ioc.Default.GetRequiredService<IScriptOption>();
+        IScriptOption options = Ioc.Default.GetRequiredService<IScriptOption>();
         bool relogin = options.AutoRelogin;
         options.AutoRelogin = false;
         IPAddress ip = IPAddress.TryParse(SelectedServer.IP, out IPAddress? addr) ? addr : Dns.GetHostEntry(SelectedServer.IP).AddressList[0];
-        _gameProxy.Destination = new IPEndPoint(ip, 5588);
+        int port = SelectedServer.Port != 0 ? SelectedServer.Port : 5588;
+        _gameProxy.Destination = new IPEndPoint(ip, port);
         _gameProxy.Start();
         _server.Logout();
         _server.Login();
-        _server.ConnectIP("127.0.0.1");
+        _server.ConnectIP("127.0.0.1", port);
         OnPropertyChanged(nameof(Running));
         options.AutoRelogin = relogin;
     }
@@ -95,19 +112,45 @@ public partial class PacketInterceptorViewModel : BotControlViewModelBase
     }
 }
 
-public class InterceptorLogger : IInterceptor
+public class InterceptorLogger : IInterceptor, IDisposable
 {
+    public const bool LogToFile = false;
+
     private readonly Action<InterceptedPacketViewModel> _addFunc;
+    private readonly StreamWriter _logWriter;
+    private readonly object _logLock = new();
 
     public int Priority => int.MaxValue;
 
     public InterceptorLogger(Action<InterceptedPacketViewModel> addFunc)
     {
         _addFunc = addFunc;
+        if (LogToFile)
+        {
+            string logPath = Path.Combine(ClientFileSources.SkuaDIR, "InterceptedLogs.txt");
+            _logWriter = new StreamWriter(logPath, append: true) { AutoFlush = true };
+        }
     }
 
     public void Intercept(MessageInfo message, bool outbound)
     {
         _addFunc(new(message.Content, message.Send ? outbound : null));
+
+        if (LogToFile)
+        {
+            lock (_logLock)
+            {
+                string direction = message.Send ? (outbound ? "OUT" : "IN") : "UNKNOWN";
+                _logWriter.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{direction}] {message.Content}");
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_logWriter != null)
+        {
+            _logWriter?.Dispose();
+        }
     }
 }

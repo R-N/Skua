@@ -1,28 +1,61 @@
 ﻿using Newtonsoft.Json;
 using Skua.Core.Interfaces;
-using Skua.Core.Interfaces.Auras;
 using Skua.Core.Models.Auras;
 
-namespace Skua.Core.Scripts.Auras;
+namespace Skua.Core.Scripts;
 
 public partial class ScriptSelfAuras : IScriptSelfAuras
 {
     private readonly Lazy<IFlashUtil> _lazyFlash;
+    private readonly Lazy<IScriptPlayer> _lazyPlayer;
     private IFlashUtil Flash => _lazyFlash.Value;
+    private IScriptPlayer Player => _lazyPlayer.Value;
 
-    public ScriptSelfAuras(Lazy<IFlashUtil> lazyFlash)
+    public ScriptSelfAuras(Lazy<IFlashUtil> lazyFlash, Lazy<IScriptPlayer> lazyPlayer)
     {
         _lazyFlash = lazyFlash;
+        _lazyPlayer = lazyPlayer;
     }
 
     public List<Aura> Auras
     {
         get
         {
-            var auraData = Flash.Call("getSubjectAuras", SubjectType.Self.ToString());
-            return JsonConvert.DeserializeObject<List<Aura>>(auraData) ?? new List<Aura>();
+            string? auraData = Flash.Call("GetPlayerAura", Player.Username.ToLower());
+            if (string.IsNullOrWhiteSpace(auraData))
+                return new List<Aura>();
+
+            try
+            {
+                return JsonConvert.DeserializeObject<List<Aura>>(auraData) ?? new List<Aura>();
+            }
+            catch (JsonException)
+            {
+                return new List<Aura>();
+            }
         }
     }
+
+    public List<AuraSnapshot> Snapshots
+    {
+        get
+        {
+            string? data = Flash.Call("GetAuraSnapshots", nameof(SubjectType.Self));
+            try
+            {
+                return JsonConvert.DeserializeObject<List<AuraSnapshot>>(data ?? "[]") ?? new();
+            }
+            catch (JsonException)
+            {
+                return new();
+            }
+        }
+    }
+
+    public AuraSnapshot? GetAuraSnapshot(string auraName) =>
+        Snapshots.FirstOrDefault(a => a.Name.Equals(auraName, StringComparison.OrdinalIgnoreCase));
+
+    public int GetAuraStacks(string auraName) => GetAuraSnapshot(auraName)?.Stacks ?? 0;
 
     public Aura? GetAura(string auraName)
     {
@@ -34,6 +67,21 @@ public partial class ScriptSelfAuras : IScriptSelfAuras
         return GetAura(auraName) != null;
     }
 
+    public string GetPlayerAura(string playerName)
+    {
+        return Flash.Call("GetPlayerAura", playerName) ?? "[]";
+    }
+
+    public float GetAuraValue(string auraName)
+    {
+        return Flash.Call<float>("GetAurasValue", nameof(SubjectType.Self), auraName);
+    }
+
+    public bool HasAnyActiveAura(params string[] auraNames)
+    {
+        return Flash.Call<bool>("HasAnyActiveAura", nameof(SubjectType.Self), string.Join(",", auraNames));
+    }
+
     public bool TryGetAura(string auraName, out Aura? aura)
     {
         if (HasActiveAura(auraName))
@@ -43,35 +91,5 @@ public partial class ScriptSelfAuras : IScriptSelfAuras
         }
         aura = null;
         return false;
-    }
-
-    public int GetAuraValue(string auraName)
-    {
-        return Flash.Call<int>("GetAurasValue", SubjectType.Self.ToString(), auraName);
-    }
-
-    public bool HasAuraWithMinStacks(string auraName, int minStacks)
-    {
-        return GetAuraValue(auraName) >= minStacks;
-    }
-
-    public int GetAuraSecondsRemaining(string auraName)
-    {
-        return Flash.Call<int>("GetAuraSecondsRemaining", SubjectType.Self.ToString(), auraName);
-    }
-
-    public bool HasAnyActiveAura(params string[] auraNames)
-    {
-        return Flash.Call<bool>("HasAnyActiveAura", SubjectType.Self.ToString(), string.Join(",", auraNames));
-    }
-
-    public bool HasAllActiveAuras(params string[] auraNames)
-    {
-        return Flash.Call<bool>("HasAllActiveAuras", SubjectType.Self.ToString(), string.Join(",", auraNames));
-    }
-
-    public int GetTotalAuraStacks(string auraNamePattern)
-    {
-        return Flash.Call<int>("GetTotalAuraStacks", SubjectType.Self.ToString(), auraNamePattern);
     }
 }

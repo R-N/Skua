@@ -2,6 +2,17 @@
 
 namespace Skua.Core.Interfaces;
 
+/// <summary>
+/// Defines the contract for managing and executing skills using configurable providers, intervals, and usage modes.
+/// Supports loading, starting, and stopping skill execution, as well as customizing skill behavior for different
+/// classes and scenarios.
+/// </summary>
+/// <remarks>
+/// Implementations of this interface allow for flexible skill automation by supporting both default and
+/// override providers, advanced skill loading from configuration, and runtime control over skill execution. Thread
+/// safety and provider management may vary by implementation. The interface is designed to be used in bot frameworks or
+/// automation systems that require dynamic skill usage strategies.
+/// </remarks>
 public interface IScriptSkill
 {
     /// <summary>
@@ -30,7 +41,7 @@ public interface IScriptSkill
     bool TimerRunning { get; }
 
     /// <summary>
-    /// The way the bot will use skils:
+    /// The way the bot will use skills:
     /// <list type="bullet">
     /// <item><see cref="SkillUseMode.WaitForCooldown"/>
     /// <description>If not set to skip, will wait for the skill to be available and then use it.</description>
@@ -58,15 +69,19 @@ public interface IScriptSkill
     /// </returns>
     bool UseSkill(int index);
 
+    void Resume();
+    void Pause();
+
     /// <summary>
     /// Loads the skills from the specified <paramref name="skills"/> string.
     /// </summary>
     /// <param name="skills">String of the skills</param>
     /// <param name="skillTimeout">Timeout in multiples of <see cref="SkillInterval"/> milliseconds before skipping the current unavailable skill when using <see cref="SkillUseMode.WaitForCooldown"/>.</param>
+    /// <param name="skillMode">Sets what <see cref="SkillUseMode"/> to use.</param>
     void LoadAdvanced(string skills, int skillTimeout = -1, SkillUseMode skillMode = SkillUseMode.UseIfAvailable);
 
     /// <summary>
-    /// Loads the skills of the specified <paramref name="className"/> from AdvancedSkills.txt.
+    /// Loads the skills of the specified <paramref name="className"/> from AdvancedSkills.json.
     /// </summary>
     /// <param name="className">Name of the class to use</param>
     /// <param name="autoEquip">Whether to equip the class, useful if you want to use multiple skill sets for 1 class</param>
@@ -102,6 +117,26 @@ public interface IScriptSkill
     void LoadAdvanced(string className, bool autoEquip, ClassUseMode useMode = ClassUseMode.Base);
 
     /// <summary>
+    /// Loads the skills of the specified <paramref name="className"/> and <paramref name="mode"/> from AdvancedSkills configuration.
+    /// </summary>
+    /// <param name="className">Name of the class to use</param>
+    /// <param name="mode">The mode as a string (e.g., "Base", "Solo", "Farm", "Atk", "Def", "Supp")</param>
+    /// <param name="autoEquip">Whether to equip the class</param>
+    void LoadAdvanced(string className, string mode, bool autoEquip = true);
+
+    /// <summary>
+    /// Loads the skills of the specified <paramref name="className"/> and <paramref name="mode"/> and starts the skill thread.
+    /// </summary>
+    /// <param name="className">Name of the class to use</param>
+    /// <param name="mode">The mode as a string (e.g., "Base", "Solo", "Farm", "Atk", "Def", "Supp")</param>
+    /// <param name="autoEquip">Whether to equip the class</param>
+    void StartAdvanced(string className, string mode, bool autoEquip = true)
+    {
+        LoadAdvanced(className, mode, autoEquip);
+        Start();
+    }
+
+    /// <summary>
     /// Sets the current skill provider (<see cref="OverrideProvider"/>).
     /// </summary>
     /// <param name="provider">Desired provider that implements <see cref="ISkillProvider"/></param>
@@ -112,6 +147,7 @@ public interface IScriptSkill
     /// </summary>
     /// <param name="skills">String of the skills</param>
     /// <param name="skillTimeout">Timeout in multiples of <see cref="SkillInterval"/> milliseconds before skipping the current unavailable skill when using <see cref="SkillUseMode.WaitForCooldown"/>.</param>
+    /// <param name="skillMode">Sets what <see cref="SkillUseMode"/> to use.</param>
     void StartAdvanced(string skills, int skillTimeout = -1, SkillUseMode skillMode = SkillUseMode.UseIfAvailable)
     {
         LoadAdvanced(skills, skillTimeout, skillMode);
@@ -119,7 +155,7 @@ public interface IScriptSkill
     }
 
     /// <summary>
-    /// Loads the skills of the specified <paramref name="className"/> from AdvancedSkills.txt and starts the skill thread.
+    /// Loads the skills of the specified <paramref name="className"/> from AdvancedSkills.json and starts the skill thread.
     /// </summary>
     /// <param name="className">Name of the class to use</param>
     /// <param name="autoEquip">Whether to equip the class, useful if you want to use multiple skill sets for 1 class</param>

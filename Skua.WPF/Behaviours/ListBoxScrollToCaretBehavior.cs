@@ -1,4 +1,4 @@
-﻿using Microsoft.Xaml.Behaviors;
+using Microsoft.Xaml.Behaviors;
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,6 +10,7 @@ public class ListBoxScrollToCaretBehavior : Behavior<ListBox>
 {
     private ScrollViewer? _scrollViewer;
     private bool _isScrollDownEnabled;
+    private INotifyCollectionChanged? _collectionSource;
 
     protected override void OnAttached()
     {
@@ -22,19 +23,24 @@ public class ListBoxScrollToCaretBehavior : Behavior<ListBox>
     {
         AssociatedObject.Loaded -= OnLoaded;
         AssociatedObject.Unloaded -= OnUnloaded;
+
+        if (_collectionSource != null)
+        {
+            _collectionSource.CollectionChanged -= OnCollectionChanged;
+            _collectionSource = null;
+        }
+
+        _scrollViewer = null;
         base.OnDetaching();
     }
 
-    private INotifyCollectionChanged? _collectionSource;
-
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (AssociatedObject.ItemsSource is not INotifyCollectionChanged incc)
-            return;
-
-        // Store reference to unsubscribe later
-        _collectionSource = incc;
-        _collectionSource.CollectionChanged += OnCollectionChanged;
+        if (AssociatedObject.ItemsSource is INotifyCollectionChanged incc)
+        {
+            _collectionSource = incc;
+            _collectionSource.CollectionChanged += OnCollectionChanged;
+        }
 
         if (VisualTreeHelper.GetChildrenCount(AssociatedObject) > 0)
         {
@@ -45,7 +51,6 @@ public class ListBoxScrollToCaretBehavior : Behavior<ListBox>
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        // Unsubscribe from the stored reference
         if (_collectionSource != null)
         {
             _collectionSource.CollectionChanged -= OnCollectionChanged;

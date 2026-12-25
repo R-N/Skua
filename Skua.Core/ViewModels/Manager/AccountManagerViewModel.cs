@@ -9,19 +9,24 @@ using Skua.Core.Messaging;
 using Skua.Core.Models;
 using Skua.Core.Models.Servers;
 using Skua.Core.Utils;
-using System.Collections.Specialized;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 
 namespace Skua.Core.ViewModels.Manager;
 
 public sealed partial class AccountManagerViewModel : BotControlViewModelBase
 {
+    // Constructor and Dependencies
     public AccountManagerViewModel(ISettingsService settingsService, IDialogService dialogService, IFileDialogService fileService)
         : base("Accounts")
     {
         Messenger.Register<AccountManagerViewModel, RemoveAccountMessage>(this, (r, m) => r._RemoveAccount(m.Account));
         Messenger.Register<AccountManagerViewModel, AccountSelectedMessage>(this, AccountSelected);
-        // Register to receive LoadScriptMessage from ScriptRepoManagerViewModel
+        Messenger.Register<AccountManagerViewModel, StartAccountMessage>(this, (r, m) => r._StartAccount(m.Account, m.WithScript));
+        Messenger.Register<AccountManagerViewModel, RemoveGroupMessage>(this, (r, m) => r._RemoveGroup(m.Group));
+        Messenger.Register<AccountManagerViewModel, RenameGroupMessage>(this, (r, m) => r._RenameGroup(m.Group));
+        Messenger.Register<AccountManagerViewModel, RemoveAccountFromGroupMessage>(this, (r, m) => r._RemoveAccountFromGroup(m.Group, m.Account));
+        Messenger.Register<AccountManagerViewModel, StartGroupMessage>(this, (r, m) => r._StartGroup(m.Group, m.WithScript));
         StrongReferenceMessenger.Default.Register<AccountManagerViewModel, LoadScriptMessage, int>(this,
             (int)MessageChannels.ScriptStatus, (r, m) => r.HandleLoadScript(m));
         _settingsService = settingsService;
@@ -31,29 +36,22 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
         Task.Run(async () => await _GetServers());
         Accounts = new();
         _GetSavedAccounts();
-        _syncThemes = _settingsService.Get("SyncThemes", false);
-        // TODO different clients path
+        _GetSavedGroups();
+        RefreshTagFilters();
+        _syncThemes = _settingsService.Get("syncTheme", false);
     }
 
-    private const string _separator = "{=}";
-    private readonly string[] _arrSeparator = { _separator };
     private readonly string _exePath = Path.Combine(AppContext.BaseDirectory, "Skua.exe");
-
     private readonly ISettingsService _settingsService;
     private readonly IDialogService _dialogService;
     private readonly IFileDialogService _fileService;
 
+    // Collections
     public RangedObservableCollection<AccountItemViewModel> Accounts { get; }
+    public RangedObservableCollection<AccountItemViewModel> FilteredAccounts { get; } = new();
+    public RangedObservableCollection<GroupItemViewModel> Groups { get; } = new();
 
-    [ObservableProperty]
-    private string _scriptPath = string.Empty;
-
-    [ObservableProperty]
-    private bool _startWithScript;
-
-    [ObservableProperty]
-    private int _columns = 1;
-
+    // Account Properties
     [ObservableProperty]
     private int _selectedAccountQuant;
 
@@ -63,11 +61,66 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
     [ObservableProperty]
     private string _displayNameInput;
 
+    public string PasswordInput { private get; set; }
+
+    // UI State Properties
     [ObservableProperty]
-    private Server _selectedServer;
+    private bool _showTags;
+
+    [ObservableProperty]
+    private bool _showGridView;
+
+    [ObservableProperty]
+    private int _columns = 3;
 
     [ObservableProperty]
     private bool _useNameAsDisplay;
+
+    // Tag Filtering Properties
+    [ObservableProperty]
+    private bool _isFilterPopupOpen;
+
+    private string _tagFilter = string.Empty;
+    public string TagFilter
+    {
+        get => _tagFilter;
+        set
+        {
+            if (SetProperty(ref _tagFilter, value))
+                ApplyTagFilter();
+        }
+    }
+
+    private string _tagSearchText = string.Empty;
+    public string TagSearchText
+    {
+        get => _tagSearchText;
+        set
+        {
+            if (SetProperty(ref _tagSearchText, value))
+                _UpdateFilteredTags();
+        }
+    }
+
+    public ObservableCollection<TagFilterItem> AllTags { get; } = new();
+    public ObservableCollection<TagFilterItem> FilteredTags { get; } = new();
+    private HashSet<string> _selectedTagFilters = new();
+
+    // Script and Server Properties
+    [ObservableProperty]
+    private string _scriptPath = string.Empty;
+
+    [ObservableProperty]
+    private bool _startWithScript;
+
+    [ObservableProperty]
+    private Server _selectedServer;
+
+    partial void OnSelectedServerChanged(Server value)
+    {
+        if (value != null)
+            _settingsService.Set("LastServer", value.Name);
+    }
 
     private List<Server> _cachedServers = new();
 
@@ -76,38 +129,42 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
 
     private bool _syncThemes;
 
-    public string PasswordInput { private get; set; }
-
-    [RelayCommand]
-    public void ChangeScriptPath()
-    {
-        string? folderPath = _fileService.OpenFile(ClientFileSources.SkuaScriptsDIR, "Skua Scripts (*.cs)|*.cs");
-
-        if (!string.IsNullOrEmpty(folderPath))
-            ScriptPath = folderPath;
-    }
-
+    // Account Management
     [RelayCommand]
     public void AddAccount()
     {
         if (string.IsNullOrEmpty(UsernameInput) || string.IsNullOrEmpty(PasswordInput))
         {
-            _dialogService.ShowMessageBox("Username and/or password must not be empty", "Missing Input");
+            _dialogService.ShowMessageBox("Username or password must not be empty", "Missing Input");
             return;
         }
 
-        Accounts.Add(new AccountItemViewModel()
+        // Check if account with this username already exists
+        AccountItemViewModel? existingAccount = Accounts.FirstOrDefault(a => a.Username.Equals(UsernameInput, StringComparison.OrdinalIgnoreCase));
+
+        if (existingAccount != null)
         {
-            Username = UsernameInput,
-            Password = PasswordInput,
-            DisplayName = string.IsNullOrEmpty(DisplayNameInput) && !UseNameAsDisplay
-                ? $"{Accounts.Count + 1}"
-                : UseNameAsDisplay ? UsernameInput : DisplayNameInput
-        });
+            // Update existing account
+            existingAccount.Password = PasswordInput;
+            existingAccount.DisplayName = string.IsNullOrEmpty(DisplayNameInput) ? UsernameInput : DisplayNameInput;
+        }
+        else
+        {
+            // Create new account
+            AccountItemViewModel newAccount = new()
+            {
+                Username = UsernameInput,
+                Password = PasswordInput,
+                DisplayName = string.IsNullOrEmpty(DisplayNameInput) ? UsernameInput : DisplayNameInput
+            };
+            Accounts.Add(newAccount);
+        }
+
+        ApplyTagFilter();
 
         UsernameInput = string.Empty;
         DisplayNameInput = string.Empty;
-        Messenger.Send<ClearPasswordBoxMessage>();
+        StrongReferenceMessenger.Default.Send<ClearPasswordBoxMessage>();
 
         _SaveAccounts();
     }
@@ -118,19 +175,22 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
         // TODO show dialog to choose between clients
         // TODO manage ids for sync in the future
 
-        _syncThemes = _settingsService.Get("SyncThemes", false);
-        foreach (var acc in Accounts.Where(a => a.UseCheck))
+        _syncThemes = _settingsService.Get("syncTheme", false);
+        foreach (AccountItemViewModel acc in Accounts)
         {
-            _LaunchAcc(acc.Username, acc.Password, acc.DisplayName);
-            await Task.Delay(1000);
+            if (acc.UseCheck)
+            {
+                _LaunchAcc(acc.Username, acc.Password, acc.DisplayName);
+                await Task.Delay(1000);
+            }
         }
     }
 
     [RelayCommand]
     public async Task StartAllAccounts()
     {
-        _syncThemes = _settingsService.Get("SyncThemes", false);
-        foreach (var acc in Accounts)
+        _syncThemes = _settingsService.Get("syncTheme", false);
+        foreach (AccountItemViewModel acc in Accounts)
         {
             _LaunchAcc(acc.Username, acc.Password, acc.DisplayName);
             await Task.Delay(1000);
@@ -140,48 +200,132 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
     [RelayCommand]
     public async Task RemoveAccounts()
     {
-        foreach (var acc in Accounts.Where(a => a.UseCheck).ToList())
+        List<AccountItemViewModel> toRemove = new();
+        foreach (AccountItemViewModel acc in Accounts)
+        {
+            if (acc.UseCheck)
+                toRemove.Add(acc);
+        }
+
+        foreach (AccountItemViewModel acc in toRemove)
             _RemoveAccount(acc);
 
         _SaveAccounts();
     }
 
     [RelayCommand]
-    public void OpenGetScripts()
+    private void DeselectAll()
     {
-        // Ensure managed windows are registered before using them
-        var services = Ioc.Default.GetService<IServiceProvider>();
-        if (services != null)
+        foreach (AccountItemViewModel account in Accounts)
         {
-            ManagedWindows.RegisterForManager(services);
+            account.UseCheck = false;
         }
+    }
 
-        // Open Get Scripts using managed window to reuse existing window
-        var windowService = Ioc.Default.GetService<IWindowService>();
-        if (windowService != null)
-        {
-            windowService.ShowManagedWindow("Script Repo Manager");
-        }
+    [RelayCommand]
+    private void MoveSelectedUp()
+    {
+        List<AccountItemViewModel> selectedAccounts = Accounts
+            .Where(account => account.UseCheck)
+            .ToList();
+
+        if (selectedAccounts.Count != 1)
+            return;
+
+        AccountItemViewModel selectedAccount = selectedAccounts[0];
+        int index = Accounts.IndexOf(selectedAccount);
+
+        if (index <= 0)
+            return;
+
+        Accounts.Move(index, index - 1);
+
+        _SaveAccounts();
+        ApplyTagFilter();
+    }
+
+    [RelayCommand]
+    private void MoveSelectedDown()
+    {
+        List<AccountItemViewModel> selectedAccounts = Accounts
+            .Where(account => account.UseCheck)
+            .ToList();
+
+        if (selectedAccounts.Count != 1)
+            return;
+
+        AccountItemViewModel selectedAccount = selectedAccounts[0];
+        int index = Accounts.IndexOf(selectedAccount);
+
+        if (index < 0 || index >= Accounts.Count - 1)
+            return;
+
+        Accounts.Move(index, index + 1);
+
+        _SaveAccounts();
+        ApplyTagFilter();
     }
 
     private void _RemoveAccount(AccountItemViewModel account)
     {
+        if (account.UseCheck)
+            SelectedAccountQuant--;
+
+        // Remove account from all groups
+        foreach (GroupItemViewModel group in Groups.ToList())
+        {
+            if (group.Accounts.Contains(account))
+            {
+                group.Accounts.Remove(account);
+            }
+        }
+
         Accounts.Remove(account);
-        SelectedAccountQuant--;
+        FilteredAccounts.Remove(account);
 
         _SaveAccounts();
+        _SaveGroups();
     }
 
-    private void _SaveAccounts()
+    private void AccountSelected(AccountManagerViewModel recipient, AccountSelectedMessage message)
     {
-        StringCollection accs = new();
-        foreach (var account in Accounts)
-            accs.Add($"{account.DisplayName}{_separator}{account.Username}{_separator}{account.Password}");
-
-        _settingsService.Set("ManagedAccounts", accs);
+        if (message.Add)
+            recipient.SelectedAccountQuant++;
+        else
+            recipient.SelectedAccountQuant--;
     }
 
-    private void _LaunchAcc(string username, string password, string displayName = null)
+    private void _StartAccount(AccountItemViewModel account, bool withScript)
+    {
+        _syncThemes = _settingsService.Get("syncTheme", false);
+
+        if (withScript && string.IsNullOrEmpty(ScriptPath))
+        {
+            _dialogService.ShowMessageBox("No script selected. Please select a script first.", "No Script");
+            return;
+        }
+
+        _LaunchAcc(account.Username, account.Password, account.DisplayName, withScript);
+    }
+
+    private async void _StartGroup(GroupItemViewModel group, bool withScript)
+    {
+        _syncThemes = _settingsService.Get("syncTheme", false);
+
+        if (withScript && string.IsNullOrEmpty(ScriptPath))
+        {
+            _dialogService.ShowMessageBox("No script selected. Please select a script first.", "No Script");
+            return;
+        }
+
+        foreach (AccountItemViewModel account in group.Accounts)
+        {
+            _LaunchAcc(account.Username, account.Password, account.DisplayName, withScript);
+            await Task.Delay(1000);
+        }
+    }
+
+    private void _LaunchAcc(string username, string password, string displayName = null, bool? withScript = null)
     {
         try
         {
@@ -205,16 +349,16 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
                 psi.ArgumentList.Add(_settingsService.Get("CurrentTheme", "no-theme"));
             }
 
-            if (StartWithScript)
+            bool shouldUseScript = withScript ?? StartWithScript;
+            if (shouldUseScript)
             {
                 psi.ArgumentList.Add("--run-script");
                 psi.ArgumentList.Add(ScriptPath);
             }
 
-            var process = Process.Start(psi);
+            Process? process = Process.Start(psi);
             if (process != null)
             {
-                // Send message to LauncherViewModel to add this process with the account display name
                 string accountName = !string.IsNullOrEmpty(displayName) ? displayName : username;
                 StrongReferenceMessenger.Default.Send(new AddProcessMessage(process, accountName));
             }
@@ -225,46 +369,359 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
         }
     }
 
+    // Group Management
+    public void AddGroup(string groupName)
+    {
+        if (string.IsNullOrWhiteSpace(groupName))
+            return;
+
+        if (Groups.Any(g => g.Name.Equals(groupName, StringComparison.OrdinalIgnoreCase)))
+        {
+            _dialogService.ShowMessageBox($"A group named '{groupName}' already exists.", "Duplicate Group");
+            return;
+        }
+
+        GroupItemViewModel newGroup = new(groupName);
+        Groups.Add(newGroup);
+        _SaveGroups();
+    }
+
+    public void AddAccountToGroup(AccountItemViewModel account, GroupItemViewModel group)
+    {
+        if (!group.Accounts.Contains(account))
+        {
+            group.Accounts.Add(account);
+            _SaveGroups();
+        }
+    }
+
+    private void _RemoveGroup(GroupItemViewModel group)
+    {
+        if (Groups.Contains(group))
+        {
+            Groups.Remove(group);
+            _SaveGroups();
+        }
+    }
+
+    private void _RenameGroup(GroupItemViewModel group)
+    {
+        InputDialogViewModel inputDialogViewModel = new(
+            "Rename Group", "Enter new group name", "Group Name", numericInputOnly: false)
+        {
+            DialogTextInput = group.Name
+        };
+
+        bool? result = _dialogService.ShowDialog(inputDialogViewModel, "Rename Group");
+
+        if (result == true && !string.IsNullOrWhiteSpace(inputDialogViewModel.DialogTextInput))
+        {
+            string newName = inputDialogViewModel.DialogTextInput.Trim();
+
+            if (newName.Equals(group.Name, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (Groups.Any(g => g.Name.Equals(newName, StringComparison.OrdinalIgnoreCase)))
+            {
+                _dialogService.ShowMessageBox($"A group named '{newName}' already exists.", "Duplicate Group");
+                return;
+            }
+
+            group.Name = newName;
+
+            _SaveGroups();
+        }
+    }
+
+    private void _RemoveAccountFromGroup(GroupItemViewModel group, AccountItemViewModel account)
+    {
+        if (group.Accounts.Contains(account))
+        {
+            group.Accounts.Remove(account);
+            _SaveGroups();
+        }
+    }
+
+    // Tag Filtering
+    public void RefreshTagFilters()
+    {
+        // Remember which tags were selected before refresh
+        HashSet<string> previouslySelected = new(_selectedTagFilters, StringComparer.OrdinalIgnoreCase);
+
+        AllTags.Clear();
+        Dictionary<string, int> tagCounts = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (AccountItemViewModel account in Accounts)
+        {
+            foreach (string tag in account.Tags)
+            {
+                if (tagCounts.ContainsKey(tag))
+                    tagCounts[tag]++;
+                else
+                    tagCounts[tag] = 1;
+            }
+        }
+
+        foreach (KeyValuePair<string, int> kvp in tagCounts.OrderBy(x => x.Key))
+        {
+            TagFilterItem tagItem = new(kvp.Key, kvp.Value);
+
+            // Restore selection state if this tag was previously selected
+            if (previouslySelected.Contains(kvp.Key))
+            {
+                tagItem.IsSelected = true;
+            }
+
+            tagItem.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(TagFilterItem.IsSelected))
+                {
+                    _OnTagFilterSelectionChanged();
+                }
+            };
+            AllTags.Add(tagItem);
+        }
+
+        // Remove any selected tags that no longer exist
+        _selectedTagFilters.RemoveWhere(tag => !tagCounts.ContainsKey(tag));
+
+        _UpdateFilteredTags();
+    }
+
+    [RelayCommand]
+    private void ClearTagFilters()
+    {
+        foreach (TagFilterItem tag in AllTags)
+        {
+            tag.IsSelected = false;
+        }
+        TagSearchText = string.Empty;
+    }
+
+    public void ApplyTagFilter()
+    {
+        FilteredAccounts.Clear();
+
+        if (_selectedTagFilters.Count == 0)
+        {
+            FilteredAccounts.AddRange(Accounts);
+            return;
+        }
+
+        // Filter uses OR logic: shows accounts that have ANY of the selected tags
+        IEnumerable<AccountItemViewModel> filtered = Accounts.Where(a =>
+            a.Tags.Any(t => _selectedTagFilters.Contains(t))
+        );
+
+        FilteredAccounts.AddRange(filtered);
+    }
+
+    private void _UpdateFilteredTags()
+    {
+        FilteredTags.Clear();
+
+        IEnumerable<TagFilterItem> filtered = string.IsNullOrWhiteSpace(TagSearchText)
+            ? AllTags
+            : AllTags.Where(t => t.Name.Contains(TagSearchText, StringComparison.OrdinalIgnoreCase));
+
+        foreach (TagFilterItem tag in filtered)
+        {
+            FilteredTags.Add(tag);
+        }
+    }
+
+    private void _OnTagFilterSelectionChanged()
+    {
+        _selectedTagFilters.Clear();
+        foreach (TagFilterItem tag in AllTags.Where(t => t.IsSelected))
+        {
+            _selectedTagFilters.Add(tag.Name);
+        }
+        ApplyTagFilter();
+    }
+
+    // Persistence
+    public void SaveAccounts() => _SaveAccounts();
+
+    private void _SaveAccounts()
+    {
+        Dictionary<string, AccountData> accs = new(StringComparer.OrdinalIgnoreCase);
+        foreach (AccountItemViewModel account in Accounts)
+        {
+            accs[account.Username] = new AccountData
+            {
+                DisplayName = account.DisplayName,
+                Password = account.Password,
+                Tags = account.Tags.ToList()
+            };
+        }
+
+        _settingsService.Set("ManagedAccounts", accs);
+    }
+
     private void _GetSavedAccounts()
     {
         Accounts.Clear();
-        var accs = _settingsService.Get<StringCollection>("ManagedAccounts");
+        FilteredAccounts.Clear();
+        Dictionary<string, AccountData>? accs = _settingsService.Get<Dictionary<string, AccountData>>("ManagedAccounts");
         if (accs is null)
             return;
 
-        foreach (var acc in accs)
+        foreach (KeyValuePair<string, AccountData> kvp in accs)
         {
-            if (acc is null)
-                continue;
-            string[] info = acc.Split(_arrSeparator, StringSplitOptions.None);
-            Accounts.Add(new AccountItemViewModel()
+            AccountItemViewModel accountVm = new()
             {
-                DisplayName = info[0],
-                Username = info[1],
-                Password = info[2]
-            });
+                Username = kvp.Key,
+                DisplayName = kvp.Value.DisplayName,
+                Password = kvp.Value.Password
+            };
+            foreach (string tag in kvp.Value.Tags)
+                accountVm.Tags.Add(tag);
+            Accounts.Add(accountVm);
+        }
+
+        ApplyTagFilter();
+    }
+
+    private void _SaveGroups()
+    {
+        List<GroupData> groupsData = Groups.Select(g => new GroupData
+        {
+            Name = g.Name,
+            Accounts = g.Accounts.Select(a => a.Username).ToList()
+        }).ToList();
+
+        _settingsService.Set("AccountGroups", groupsData);
+        _SaveAccounts();
+    }
+
+    private void _GetSavedGroups()
+    {
+        try
+        {
+            List<GroupData>? groupsData = _settingsService.Get<List<GroupData>>("AccountGroups");
+
+            if (groupsData == null || groupsData.Count == 0)
+            {
+                Groups.Clear();
+                return;
+            }
+
+            List<GroupItemViewModel> loadedGroups = new();
+
+            foreach (GroupData groupData in groupsData)
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(groupData.Name))
+                        continue;
+
+                    GroupItemViewModel group = new(groupData.Name);
+
+                    foreach (string username in groupData.Accounts)
+                    {
+                        if (!string.IsNullOrEmpty(username))
+                        {
+                            AccountItemViewModel? account = Accounts.FirstOrDefault(a => a.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
+                            if (account != null && !group.Accounts.Contains(account))
+                            {
+                                group.Accounts.Add(account);
+                            }
+                        }
+                    }
+
+                    loadedGroups.Add(group);
+                }
+                catch
+                {
+                    continue;
+                }
+            }
+
+            Groups.ReplaceRange(loadedGroups);
+        }
+        catch
+        {
+            Groups.Clear();
         }
     }
 
     private async Task _GetServers()
     {
-        string? response = await HttpClients.GetGHClient()
-            .GetStringAsync($"http://content.aq.com/game/api/data/servers");
+        try
+        {
+            string response = await ValidatedHttpExtensions.GetStringAsync(HttpClients.GetGHClient()
+, $"http://content.aq.com/game/api/data/servers");
 
-        if (response is null)
-            return;
+            List<Server>? servers = JsonConvert.DeserializeObject<List<Server>>(response);
+            if (servers == null || servers.Count == 0)
+                return;
 
-        _cachedServers = JsonConvert.DeserializeObject<List<Server>>(response)!;
-        ServerList.AddRange(_cachedServers);
-        SelectedServer = ServerList[0];
+            _cachedServers = servers;
+
+            // Measure pings before displaying servers
+            await _MeasureServerPings(_cachedServers);
+
+            ServerList.AddRange(_cachedServers);
+
+            string lastServer = _settingsService.Get<string>("LastServer");
+            Server? serverToSelect = null;
+            if (!string.IsNullOrEmpty(lastServer))
+                serverToSelect = ServerList.FirstOrDefault(s => s.Name == lastServer);
+            SelectedServer = serverToSelect ?? ServerList[0];
+        }
+        catch
+        {
+        }
     }
 
-    private void AccountSelected(AccountManagerViewModel recipient, AccountSelectedMessage message)
+    private async Task _MeasureServerPings(List<Server> servers)
     {
-        if (message.Add)
-            recipient.SelectedAccountQuant++;
-        else
-            recipient.SelectedAccountQuant--;
+        const int TimeoutMs = 2000;
+        const long FailedPing = 9999;
+
+        List<Task> pingTasks = servers.Select(server => Task.Run(async () =>
+        {
+            using (System.Net.NetworkInformation.Ping pinger = new())
+            {
+                try
+                {
+                    System.Net.NetworkInformation.PingReply reply = await pinger.SendPingAsync(server.IP, TimeoutMs);
+                    server.Ping = reply.Status == System.Net.NetworkInformation.IPStatus.Success
+                        ? reply.RoundtripTime
+                        : FailedPing;
+                }
+                catch
+                {
+                    server.Ping = FailedPing;
+                }
+            }
+        })).ToList();
+
+        await Task.WhenAll(pingTasks);
+    }
+
+    // Script Commands
+    [RelayCommand]
+    public void ChangeScriptPath()
+    {
+        string? folderPath = _fileService.OpenFile(ClientFileSources.SkuaScriptsDIR, "Skua Scripts (*.cs)|*.cs");
+
+        if (!string.IsNullOrEmpty(folderPath))
+            ScriptPath = folderPath;
+    }
+
+    [RelayCommand]
+    public void OpenGetScripts()
+    {
+        IServiceProvider? services = Ioc.Default.GetService<IServiceProvider>();
+        if (services != null)
+        {
+            ManagedWindows.RegisterForManager(services);
+        }
+
+        IWindowService? windowService = Ioc.Default.GetService<IWindowService>();
+        windowService?.ShowManagedWindow("Script Repo");
     }
 
     private void HandleLoadScript(LoadScriptMessage message)
@@ -272,10 +729,8 @@ public sealed partial class AccountManagerViewModel : BotControlViewModelBase
         if (string.IsNullOrEmpty(message.Path))
             return;
 
-        // Set the script path to the loaded script
         ScriptPath = message.Path;
 
-        // Optionally show a confirmation message
         _dialogService.ShowMessageBox($"Script loaded: {Path.GetFileName(message.Path)}", "Script Loaded");
     }
 }

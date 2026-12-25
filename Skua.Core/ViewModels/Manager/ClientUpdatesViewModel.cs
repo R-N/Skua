@@ -22,7 +22,7 @@ public partial class ClientUpdatesViewModel : BotControlViewModelBase
         _settingsService = settingsService;
         _scriptsService = scriptsService;
         _dialogService = dialogService;
-        Current = _settingsService.Get("ApplicationVersion", "0.0.0.0");
+        Current = ClientFileSources.AssemblyVersion;
         _appVersion = Version.Parse(Current);
         _progress = new Progress<string>(p => ProgressStatus = p);
     }
@@ -101,7 +101,7 @@ public partial class ClientUpdatesViewModel : BotControlViewModelBase
                 Latest = latest;
 
             Releases.Clear();
-            foreach (var release in _updateService.Releases)
+            foreach (UpdateInfo release in _updateService.Releases)
             {
                 if (checkPrereleases || !release.Prerelease)
                     Releases.Add(new(release));
@@ -145,12 +145,15 @@ public partial class ClientUpdatesViewModel : BotControlViewModelBase
     public async Task ResetScripts(CancellationToken token)
     {
         IsBusy = true;
-        var skuaPath = ClientFileSources.SkuaScriptsDIR;
+        string skuaPath = ClientFileSources.SkuaScriptsDIR;
         if (Directory.Exists(skuaPath))
             Directory.Delete(skuaPath, true);
 
         if (!Directory.Exists(skuaPath))
             Directory.CreateDirectory(skuaPath);
+
+        if (File.Exists(ClientFileSources.SkuaScriptsCommitFile))
+            File.Delete(ClientFileSources.SkuaScriptsCommitFile);
 
         await UpdateScripts(token);
     }
@@ -163,7 +166,7 @@ public partial class ClientUpdatesViewModel : BotControlViewModelBase
         {
             await _scriptsService.RefreshScriptsAsync(_progress, token);
 
-            int count = await Task.Run(async () => await _scriptsService.ManagerDownloadAllWhereAsync(s => !s.Downloaded || s.Outdated));
+            int count = await Task.Run(async () => await _scriptsService.DownloadAllWhereAsync(s => !s.Downloaded || s.Outdated));
             ProgressStatus = $"Downloaded {count} scripts.";
         }
         catch (OperationCanceledException)

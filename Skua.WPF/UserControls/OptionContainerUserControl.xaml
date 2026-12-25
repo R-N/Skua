@@ -19,17 +19,16 @@
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
     </UserControl.Resources>
-    <Grid Grid.IsSharedSizeScope="True">
+    <Grid Grid.IsSharedSizeScope="True" Width="Auto" Height="Auto">
         <Grid.RowDefinitions>
             <RowDefinition />
-            <RowDefinition Height="auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Border
             Margin="6,6,6,3"
             BorderBrush="{DynamicResource PrimaryHueMidBrush}"
             BorderThickness="1">
             <ScrollViewer
-                MaxHeight="700"
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto">
                 <DataGrid

@@ -6,11 +6,9 @@ public class Link
 {
     public static void OpenBrowser(string link)
     {
-        var ps = new ProcessStartInfo(link)
-        {
-            UseShellExecute = true,
-            Verb = "open"
-        };
+        ProcessStartInfo ps = OperatingSystem.IsWindows() ? new("explorer", link) : new(link);
+        ps.UseShellExecute = true;
+        ps.Verb = "open";
         Process.Start(ps);
     }
 }

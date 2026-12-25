@@ -9,17 +9,44 @@ namespace Skua.Core.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    [ObservableProperty]
-    private string _title = "Skua";
+    private readonly ISettingsService _settingsService = Ioc.Default.GetRequiredService<ISettingsService>();
+    private readonly IScriptPlayer _player = Ioc.Default.GetRequiredService<IScriptPlayer>();
+    private readonly IDispatcherService _dispatcherService = Ioc.Default.GetRequiredService<IDispatcherService>();
+
+    [ObservableProperty] private string _title = "Skua";
+    [ObservableProperty] private bool _showUsernameInTitle;
 
     public MainViewModel()
     {
-        _title = $"Skua - {Ioc.Default.GetRequiredService<ISettingsService>().Get("ApplicationVersion", "0.0.0.0")}";
+        ShowUsernameInTitle = _settingsService.Get("ShowUsernameInTitle", false);
+
+        UpdateTitle();
+        StrongReferenceMessenger.Default.Register<MainViewModel, LoginMessage, int>(
+            this,
+            (int)MessageChannels.GameEvents,
+            static (recipient, message) =>
+                recipient._dispatcherService.Invoke(() => recipient.UpdateTitle(message.Username))
+        );
+    }
+
+    partial void OnShowUsernameInTitleChanged(bool value)
+    {
+        _settingsService.Set("ShowUsernameInTitle", value);
+        UpdateTitle();
+    }
+
+    public void UpdateTitle() => UpdateTitle(_player.Username);
+
+    private void UpdateTitle(string username)
+    {
+        string title = $"Skua - {_settingsService.Get("ApplicationVersion", "0.0.0.0")}";
+
+        if (ShowUsernameInTitle && !string.IsNullOrWhiteSpace(username))
+            title += $" : {username}";
+
+        Title = title;
     }
 
     [RelayCommand]
-    private void ShowMainWindow()
-    {
-        StrongReferenceMessenger.Default.Send<ShowMainWindowMessage>();
-    }
+    private void ShowMainWindow() => StrongReferenceMessenger.Default.Send<ShowMainWindowMessage>();
 }

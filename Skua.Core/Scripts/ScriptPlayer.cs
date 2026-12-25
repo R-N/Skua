@@ -91,6 +91,9 @@ public partial class ScriptPlayer : IScriptPlayer
     [ObjectBinding("world.myAvatar.objData.intGold")]
     private int _gold;
 
+    [ObjectBinding("world.myAvatar.objData.intCoins")]
+    private int _coins;
+
     [ObjectBinding("world.myAvatar.objData.iRank")]
     private int _currentClassRank;
 
@@ -134,12 +137,11 @@ public partial class ScriptPlayer : IScriptPlayer
     [ObjectBinding("world.myAvatar.dataLeaf.sta")]
     private PlayerStats? _stats;
 
-    public InventoryItem? CurrentClass => Playing ? Inventory.Items?.Find(i => i.Equipped && i.Category == ItemCategory.Class) : null;
+    public InventoryItem? CurrentClass => Playing ? Inventory.Items?.Find(i => i is { Equipped: true, Category: ItemCategory.Class }) : null;
 
     public void Rest(bool full = false)
     {
-        if (Options.SafeTimings)
-            Wait.ForActionCooldown(GameActions.Rest);
+        Wait.ForActionCooldown(GameActions.Rest);
         Flash.CallGameFunction("world.rest");
         if (full)
             Wait.ForTrue(() => Health >= MaxHealth && Mana >= MaxMana, 20);
@@ -148,8 +150,7 @@ public partial class ScriptPlayer : IScriptPlayer
     [MethodCallBinding("walkTo", RunMethodPost = true)]
     private void _walkTo(int x, int y, int speed = 8)
     {
-        if (Options.SafeTimings)
-            Wait.ForPlayerPosition(x, y);
+        Wait.ForPlayerPosition(x, y);
     }
 
     [MethodCallBinding("world.setSpawnPoint", GameFunction = true)]

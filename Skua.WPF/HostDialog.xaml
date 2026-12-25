@@ -8,7 +8,7 @@
     Title="{Binding Title}"
     Width="400"
     FixedSize="True"
-    SizeToContent="Height"
+    SizeToContent="WidthAndHeight"
     Style="{StaticResource CustomWindow}"
     Topmost="True"
     WindowStartupLocation="CenterScreen"

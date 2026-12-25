@@ -16,7 +16,8 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         Lazy<IScriptMap> map,
         Lazy<IScriptWait> wait,
         Lazy<IScriptOption> options,
-        Lazy<IScriptPlayer> player)
+        Lazy<IScriptPlayer> player,
+        Lazy<IScriptInventory> inventory)
     {
         _lazySend = send;
         _lazyWait = wait;
@@ -24,6 +25,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         _lazyOptions = options;
         _lazyPlayer = player;
         _lazyFlash = flash;
+        _lazyInventory = inventory;
 
         StrongReferenceMessenger.Default.Register<ScriptDrop, ItemDroppedMessage, int>(this, (int)MessageChannels.GameEvents, AddDrop);
         StrongReferenceMessenger.Default.Register<ScriptDrop, LogoutMessage, int>(this, (int)MessageChannels.GameEvents, ClearDrops);
@@ -45,6 +47,8 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     private IScriptOption Options => _lazyOptions.Value;
     private IScriptPlayer Player => _lazyPlayer.Value;
     private IFlashUtil Flash => _lazyFlash.Value;
+    private readonly Lazy<IScriptInventory> _lazyInventory;
+    private IScriptInventory Inventory => _lazyInventory.Value;
 
     private readonly PeriodicTimer _timerDrops;
     private Task? _taskDrops;
@@ -56,21 +60,23 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     [ObservableProperty]
     private bool _rejectElse;
 
-    public bool Enabled => _taskDrops is not null;
+    public bool Enabled => _taskDrops is { IsCompleted: false };
     private readonly SynchronizedList<string> _toPickup = new();
-    public IEnumerable<string> ToPickup => _toPickup.Items ?? Enumerable.Empty<string>();
+    public IEnumerable<string> ToPickup => _toPickup.Items;
     private readonly SynchronizedList<int> _toPickupIDs = new();
-    public IEnumerable<int> ToPickupIDs => _toPickupIDs.Items ?? Enumerable.Empty<int>();
+    public IEnumerable<int> ToPickupIDs => _toPickupIDs.Items;
     private readonly SynchronizedList<ItemBase> _currentDropInfos = new();
-    public IEnumerable<ItemBase> CurrentDropInfos => _currentDropInfos.Items ?? Enumerable.Empty<ItemBase>();
-    public IEnumerable<string> CurrentDrops => CurrentDropInfos.Select(x => x.Name.Trim()).ToList() ?? Enumerable.Empty<string>();
+    public IEnumerable<ItemBase> CurrentDropInfos => _currentDropInfos.Items;
+    public IEnumerable<string> CurrentDrops => CurrentDropInfos.Select(x => x.Name.Trim()).ToList();
 
     public void Pickup(string name)
     {
         if (!CurrentDrops.Contains(name, StringComparer.OrdinalIgnoreCase))
             return;
 
-        ItemBase drop = _currentDropInfos.Find(d => d.Name == name)!;
+        ItemBase drop = _currentDropInfos.Find(d => d.Name.ToLowerInvariant() == name.ToLowerInvariant())!;
+        if (!drop.Temp && !Inventory.HasSpaceFor(drop))
+            return;
         Send.Packet($"%xt%zm%getDrop%{Map.RoomID}%{drop.ID}%");
         _currentDropInfos.Remove(drop);
         OnPropertyChanged(nameof(CurrentDropInfos));
@@ -79,11 +85,12 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
 
     public void Pickup(int id)
     {
-        if (!CurrentDropInfos.Contains(i => i.ID == id))
+        ItemBase? drop = CurrentDropInfos.FirstOrDefault(i => i.ID == id);
+        if (drop is null || (!drop.Temp && !Inventory.HasSpaceFor(drop)))
             return;
 
         Send.Packet($"%xt%zm%getDrop%{Map.RoomID}%{id}%");
-        _currentDropInfos.Remove(CurrentDropInfos.SingleOrDefault(d => d.ID == id)!);
+        _currentDropInfos.Remove(drop);
         OnPropertyChanged(nameof(CurrentDropInfos));
         OnPropertyChanged(nameof(CurrentDrops));
     }
@@ -93,8 +100,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         foreach (string name in names)
         {
             Pickup(name);
-            if (Options.SafeTimings)
-                Wait.ForPickup(name);
+            Wait.ForPickup(name);
         }
     }
 
@@ -103,8 +109,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         foreach (int id in ids)
         {
             Pickup(id);
-            if (Options.SafeTimings)
-                Wait.ForPickup(id);
+            Wait.ForPickup(id);
         }
     }
 
@@ -115,11 +120,11 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
 
     public void PickupAll(bool skipWait = false)
     {
-        _currentDropInfos.Items.ToList().ForEach(d => Pickup(d.Name));
-        _currentDropInfos.Clear();
+        foreach (ItemBase drop in _currentDropInfos.Items)
+            Pickup(drop.Name);
         OnPropertyChanged(nameof(CurrentDropInfos));
         OnPropertyChanged(nameof(CurrentDrops));
-        if (Options.SafeTimings && !skipWait)
+        if (!skipWait)
             Wait.ForPickup("*");
     }
 
@@ -127,7 +132,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     {
         if (Options.AcceptACDrops)
             PickupACItems();
-        Flash.Call("rejectExcept", names.Join(',').ToLower());
+        RejectExceptCore(names);
     }
 
     public void RejectExcept(params int[] ids)
@@ -135,20 +140,33 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         if (Options.AcceptACDrops)
             PickupACItems();
         IEnumerable<string> items = CurrentDropInfos.Where(d => ids.Contains(d.ID)).Select(d => d.Name);
-        Flash.Call("rejectExcept", items.Join(',').ToLower());
+        RejectExceptCore(items);
     }
 
     public void RejectAll(bool skipWait = false)
     {
         if (Options.AcceptACDrops)
             PickupACItems();
-        Flash.Call("rejectExcept", "");
+        RejectExceptCore(Array.Empty<string>());
+    }
+
+    private void RejectExceptCore(IEnumerable<string> names)
+    {
+        HashSet<string> keep = new(names, StringComparer.OrdinalIgnoreCase);
+        if (Options.AcceptACDrops)
+            keep.UnionWith(CurrentDropInfos.Where(d => d.Coins).Select(d => d.Name));
+        if (!Flash.Call<bool>("rejectExcept", keep.Join(',').ToLowerInvariant()))
+            return;
+        _currentDropInfos.Remove(d => !keep.Contains(d.Name));
+        OnPropertyChanged(nameof(CurrentDropInfos));
+        OnPropertyChanged(nameof(CurrentDrops));
     }
 
     public void Start()
     {
-        if (_taskDrops is not null)
+        if (_taskDrops is { IsCompleted: false })
             return;
+        _ctsDrops?.Dispose();
 
         _ctsDrops = new();
         _taskDrops = HandleDrops(_timerDrops, _ctsDrops.Token);
@@ -161,7 +179,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
             return;
 
         _ctsDrops?.Cancel();
-        Wait.ForTrue(() => _taskDrops?.IsCompleted == true, null, 20);
+        Wait.ForTrue(() => _taskDrops?.IsCompleted == true, null, 2);
         _ctsDrops?.Dispose();
         _taskDrops = null;
         OnPropertyChanged(nameof(Enabled));
@@ -191,7 +209,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     {
         _toPickupIDs.AddRange(ids.Except(_toPickupIDs.Items));
         OnPropertyChanged(nameof(ToPickupIDs));
-        Broadcast(null, ToPickup, nameof(ToPickupIDs));
+        Broadcast(null, ToPickupIDs, nameof(ToPickupIDs));
     }
 
     public void Clear()
@@ -199,7 +217,7 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         _toPickupIDs.Clear();
         _toPickup.Clear();
         OnPropertyChanged(nameof(ToPickupIDs));
-        Broadcast(null, ToPickup, nameof(ToPickupIDs));
+        Broadcast(null, ToPickupIDs, nameof(ToPickupIDs));
         OnPropertyChanged(nameof(ToPickup));
         Broadcast(null, ToPickup, nameof(ToPickup));
     }
@@ -207,19 +225,25 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
     public void Remove(params string[] names)
     {
         _toPickup.Remove(names.Contains);
+        OnPropertyChanged(nameof(ToPickup));
+        Broadcast(null, ToPickup, nameof(ToPickup));
     }
 
     public void Remove(params int[] ids)
     {
         _toPickupIDs.Remove(ids.Contains);
+        OnPropertyChanged(nameof(ToPickupIDs));
+        Broadcast(null, ToPickupIDs, nameof(ToPickupIDs));
     }
 
     private async Task HandleDrops(PeriodicTimer timer, CancellationToken token)
     {
-        try
+        while (!token.IsCancellationRequested)
         {
-            while (await timer.WaitForNextTickAsync(token))
+            try
             {
+                if (!await timer.WaitForNextTickAsync(token))
+                    break;
                 if (!Player.Playing)
                     continue;
 
@@ -241,17 +265,42 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
                     continue;
                 }
 
-                if (_toPickupIDs.Any())
-                    Pickup(_toPickupIDs.Items.ToArray());
+                int[] pickupIDs = _toPickupIDs.Items.ToArray();
+                if (pickupIDs.Length > 0)
+                    Pickup(pickupIDs);
 
-                if (_toPickup.Any())
-                    Pickup(_toPickup.Items.ToArray());
+                string[] pickupNames = _toPickup.Items.ToArray();
+                if (pickupNames.Length > 0)
+                    Pickup(pickupNames);
 
                 if (RejectElse)
-                    RejectExcept(_toPickup.Items.ToArray());
+                    RejectExcept(BuildRejectElseWhitelist(pickupNames, pickupIDs));
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"Error in drop handler: {ex.Message}");
             }
         }
-        catch { }
+    }
+
+    private string[] BuildRejectElseWhitelist(string[] pickupNames, int[] pickupIDs)
+    {
+        HashSet<string> whitelist = new(pickupNames, StringComparer.OrdinalIgnoreCase);
+        if (pickupIDs.Length == 0)
+            return whitelist.ToArray();
+
+        HashSet<int> idWhitelist = new(pickupIDs);
+        foreach (ItemBase drop in _currentDropInfos.Items)
+        {
+            if (idWhitelist.Contains(drop.ID))
+                whitelist.Add(drop.Name);
+        }
+
+        return whitelist.ToArray();
     }
 
     private void OptionsChanged(ScriptDrop recipient, PropertyChangedMessage<bool> message)
@@ -302,15 +351,64 @@ public partial class ScriptDrop : ObservableRecipient, IScriptDrop, IAsyncDispos
         }
     }
 
-    public async ValueTask DisposeAsync()
+    private bool _disposed;
+
+    public void Dispose()
     {
-        if (_taskDrops is not null)
+        if (_disposed) return;
+        _disposed = true;
+
+        try
         {
             _ctsDrops?.Cancel();
-            await _taskDrops;
-            _ctsDrops?.Dispose();
+            Wait.ForTrue(() => _taskDrops?.IsCompleted == true, null, 20);
         }
-        _timerDrops.Dispose();
+        catch { }
+
+        _ctsDrops?.Dispose();
+        _ctsDrops = null;
+        _taskDrops = null;
+
+        _timerDrops?.Dispose();
+
+        if (IsActive)
+        {
+            StrongReferenceMessenger.Default.UnregisterAll(this);
+            Messenger.UnregisterAll(this);
+            IsActive = false;
+        }
+
+        GC.SuppressFinalize(this);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        try
+        {
+            if (_taskDrops is not null)
+            {
+                _ctsDrops?.Cancel();
+                await _taskDrops;
+            }
+        }
+        catch { }
+
+        _ctsDrops?.Dispose();
+        _ctsDrops = null;
+        _taskDrops = null;
+
+        _timerDrops?.Dispose();
+
+        if (IsActive)
+        {
+            StrongReferenceMessenger.Default.UnregisterAll(this);
+            Messenger.UnregisterAll(this);
+            IsActive = false;
+        }
+
         GC.SuppressFinalize(this);
     }
 }

@@ -14,21 +14,23 @@ public interface IGetScriptsService : INotifyPropertyChanged
 
     ValueTask<List<ScriptInfo>> GetScriptsAsync(IProgress<string>? progress, CancellationToken token);
 
-    public Task RefreshScriptsAsync(IProgress<string>? progress, CancellationToken token);
+    Task RefreshScriptsAsync(IProgress<string>? progress, CancellationToken token);
 
-    public Task<long> CheckAdvanceSkillSetsUpdates();
+    Task<int> IncrementalUpdateScriptsAsync(IProgress<string>? progress, CancellationToken token);
 
-    public Task DownloadScriptAsync(ScriptInfo info);
+    Task<long> CheckAdvanceSkillSetsUpdates();
 
-    public Task ManagerDownloadScriptAsync(ScriptInfo info);
+    Task DownloadScriptAsync(ScriptInfo info);
 
-    public Task<int> DownloadAllWhereAsync(Func<ScriptInfo, bool> pred);
+    Task<int> DownloadAllWhereAsync(Func<ScriptInfo, bool> pred);
 
-    public Task<int> ManagerDownloadAllWhereAsync(Func<ScriptInfo, bool> pred);
+    Task DeleteScriptAsync(ScriptInfo info);
 
-    public Task DeleteScriptAsync(ScriptInfo info);
+    Task<bool> UpdateSkillSetsFile();
 
-    public long GetSkillsSetsTextFileSize();
+    Task<bool> UpdateQuestDataFile();
 
-    public Task<bool> UpdateSkillSetsFile();
+    Task<long> CheckJunkItemsUpdates();
+
+    Task<bool> UpdateJunkItemsFile();
 }

@@ -83,7 +83,7 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
         ScriptManager.SetLoadedScript(path);
 
         if (ScriptManager.ScriptRunning)
-            await ScriptManager.StopScriptAsync();
+            await ScriptManager.StopScript();
         await StartScript();
     }
 
@@ -100,7 +100,7 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
 
         if (ScriptManager.ScriptRunning)
         {
-            ScriptManager.StopScript();
+            await ScriptManager.StopScript();
             ToggleScriptEnabled = true;
             return;
         }
@@ -111,18 +111,26 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
     private async Task StartScript()
     {
         ScriptStatus = "Compiling...";
-        await Task.Run(async () =>
+        Exception? ex = await ScriptManager.StartScript();
+        if (ex is not null)
         {
-            Exception? ex = await ScriptManager.StartScriptAsync();
-            if (ex is not null)
+            if (ex is ScriptVersionException versionEx)
+            {
+                _dialogService.ShowMessageBox($"Error while starting script:\r\n{ex.Message}", "Version Error");
+                _processService.OpenLink(versionEx.UpdateUrl);
+            }
+            else
             {
                 _dialogService.ShowMessageBox($"Error while starting script:\r\n{ex.Message}", "Script Error");
-                ScriptStatus = "[Error]";
-                ScriptErrorToolTip = $"Error while starting script:\r\n{ex}";
-                ToggleScriptEnabled = true;
             }
+            ScriptStatus = "[Error]";
+            ScriptErrorToolTip = $"Error while starting script:\r\n{ex}";
+            ToggleScriptEnabled = true;
+        }
+        else
+        {
             ScriptStatus = "[Running]";
-        });
+        }
     }
 
     [RelayCommand]
@@ -186,9 +194,9 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
 
     private async void StartScript(ScriptLoaderViewModel recipient, StartScriptMessage message)
     {
-        var startNew = false;
-        var msgPathFileName = Path.GetFileName(message.Path) ?? string.Empty;
-        var runningScriptMessage = $"Script {LoadedScript} is already running. Do you want to stop it?";
+        bool startNew = false;
+        string msgPathFileName = Path.GetFileName(message.Path) ?? string.Empty;
+        string runningScriptMessage = $"Script {LoadedScript} is already running. Do you want to stop it?";
 
         ToggleScriptEnabled = false;
 
@@ -200,12 +208,12 @@ public partial class ScriptLoaderViewModel : BotControlViewModelBase
                 startNew = true;
             }
 
-            var dialogResult = _dialogService.ShowMessageBox(runningScriptMessage, "Script Error", "No", "Yes");
+            DialogResult dialogResult = _dialogService.ShowMessageBox(runningScriptMessage, "Script Error", "No", "Yes");
 
             if (dialogResult.Text == "Yes")
             {
                 ToggleScriptEnabled = false;
-                await ScriptManager.StopScriptAsync();
+                await ScriptManager.StopScript();
 
                 if (startNew)
                 {

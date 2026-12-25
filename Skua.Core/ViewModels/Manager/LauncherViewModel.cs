@@ -26,8 +26,10 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
         _settingsService = settingsService;
         _dispatcherService = dispatcherService;
 
-        _timer = new Timer();
-        _timer.Interval = 1000;
+        _timer = new Timer
+        {
+            Interval = 1000
+        };
         _timer.Elapsed += RemoveStoppedCurrentProcess!;
         _timer.AutoReset = true;
         _timer.Start();
@@ -35,7 +37,7 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
 
     private async void TerminateProcesses(LauncherViewModel recipient, UpdateStartedMessage message)
     {
-        foreach (var procInfo in recipient.SkuaProcesses.ToList())
+        foreach (ProcessInfo? procInfo in recipient.SkuaProcesses.ToList())
         {
             await StopProcess(procInfo);
         }
@@ -47,7 +49,7 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
     {
         if (message.Process != null)
         {
-            var procInfo = new ProcessInfo(message.Process, message.AccountName ?? $"Skua #{message.Process.Id}");
+            ProcessInfo procInfo = new(message.Process, message.AccountName ?? $"Skua #{message.Process.Id}");
             _dispatcherService.Invoke(() => recipient.SkuaProcesses.Add(procInfo));
         }
     }
@@ -58,7 +60,7 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
         await Task.Run(() =>
         {
             List<string> args = new();
-            if (_settingsService.Get("SyncThemes", false))
+            if (_settingsService.Get("syncTheme", false))
             {
                 args.Add("--use-theme");
                 args.Add(_settingsService.Get("CurrentTheme", "no-theme"));
@@ -73,16 +75,16 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
 
             try
             {
-                var proc = Process.Start("./Skua.exe", args);
+                Process? proc = Process.Start("./Skua.exe", args);
                 if (proc != null)
                 {
-                    var procInfo = new ProcessInfo(proc, $"Skua #{proc.Id}");
+                    ProcessInfo procInfo = new(proc, $"Skua #{proc.Id}");
                     _dispatcherService.Invoke(() => SkuaProcesses.Add(procInfo));
                 }
             }
             catch
             {
-                var dialogService = Ioc.Default.GetService<IDialogService>()!;
+                IDialogService dialogService = Ioc.Default.GetService<IDialogService>()!;
 
                 dialogService.ShowMessageBox("Failed to launch Skua. Make sure Skua.exe is in the same folder as Skua.Manager.exe.", "Error");
             }
@@ -93,7 +95,7 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
     {
         Task.Factory.StartNew(() =>
         {
-            foreach (var procInfo in SkuaProcesses)
+            foreach (ProcessInfo procInfo in SkuaProcesses)
             {
                 procInfo.Process.Kill();
                 _dispatcherService.Invoke(() => SkuaProcesses.Remove(procInfo));
@@ -101,9 +103,9 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
         });
     }
 
-    private void RemoveStoppedCurrentProcess(Object source, System.Timers.ElapsedEventArgs e)
+    private void RemoveStoppedCurrentProcess(object source, System.Timers.ElapsedEventArgs e)
     {
-        foreach (var procInfo in SkuaProcesses.ToList())
+        foreach (ProcessInfo? procInfo in SkuaProcesses.ToList())
         {
             if (procInfo.HasExited)
             {
@@ -154,7 +156,7 @@ public partial class LauncherViewModel : BotControlViewModelBase, IDisposable
                 StrongReferenceMessenger.Default.Unregister<AddProcessMessage>(this);
 
                 // Clear and kill any remaining processes
-                foreach (var procInfo in SkuaProcesses)
+                foreach (ProcessInfo procInfo in SkuaProcesses)
                 {
                     try
                     {

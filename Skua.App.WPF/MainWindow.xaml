@@ -1,5 +1,6 @@
-﻿<wpf:CustomWindow
+<wpf:CustomWindow
     x:Class="Skua.App.WPF.MainWindow"
+    HideWindow="False"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="clr-namespace:Skua.WPF.UserControls;assembly=Skua.WPF"
@@ -27,11 +28,12 @@
             DoubleClickCommand="{Binding ShowMainWindowCommand}"
             IconSource="SkuaIcon.ico"
             MenuActivation="RightClick"
-            ToolTipText="Skua"
+            ToolTipText="{Binding Title}"
             Visibility="Visible">
             <tb:TaskbarIcon.ContextMenu>
                 <ContextMenu>
                     <MenuItem Click="MenuItem_Click" Header="Toggle Bot" />
+                    <MenuItem Click="Exit_Click" Header="Exit" />
                 </ContextMenu>
             </tb:TaskbarIcon.ContextMenu>
         </tb:TaskbarIcon>

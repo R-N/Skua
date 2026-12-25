@@ -1,4 +1,4 @@
-using Skua.Core.Interfaces.Auras;
+using Skua.Core.Interfaces;
 using Skua.Core.Interfaces.Services;
 using Skua.Core.Models.Auras;
 using System.Collections.Concurrent;
@@ -8,7 +8,7 @@ namespace Skua.Core.Services;
 /// <summary>
 /// Service that monitors aura changes and publishes events.
 /// </summary>
-public class AuraMonitorService : IAuraMonitorService
+public class AuraMonitorService : IAuraMonitorService, IDisposable, IAsyncDisposable
 {
     private readonly IScriptSelfAuras _selfAuras;
     private readonly IScriptTargetAuras _targetAuras;
@@ -16,48 +16,30 @@ public class AuraMonitorService : IAuraMonitorService
     private readonly ConcurrentDictionary<string, AuraState> _selfAuraStates = new();
     private readonly ConcurrentDictionary<string, AuraState> _targetAuraStates = new();
     private readonly object _lockObject = new();
-    private bool _isMonitoring;
     private bool _disposed;
 
-    /// <summary>
-    /// Event fired when an aura is activated.
-    /// </summary>
-    public event Action<string, DateTime, int, object, SubjectType>? AuraActivated;
 
-    /// <summary>
-    /// Event fired when an aura is deactivated.
-    /// </summary>
+    public event Action<string, DateTimeOffset, float, float, SubjectType>? AuraActivated;
+
+
     public event Action<string, SubjectType>? AuraDeactivated;
 
-    /// <summary>
-    /// Event fired when an aura's stack value changes.
-    /// </summary>
-    public event Action<string, object, object, SubjectType>? AuraStackChanged;
 
-    /// <summary>
-    /// Gets a value indicating whether the service is currently monitoring aura changes.
-    /// </summary>
-    public bool IsMonitoring => _isMonitoring;
+    public event Action<string, float, float, SubjectType>? AuraStackChanged;
 
-    /// <summary>
-    /// Gets the number of active event subscribers.
-    /// </summary>
-    public int SubscriberCount
-    {
-        get
-        {
-            return (AuraActivated?.GetInvocationList().Length ?? 0) +
-                   (AuraDeactivated?.GetInvocationList().Length ?? 0) +
-                   (AuraStackChanged?.GetInvocationList().Length ?? 0);
-        }
-    }
+    public bool IsMonitoring { get; private set; }
+
+    public int SubscriberCount =>
+        (AuraActivated?.GetInvocationList().Length ?? 0) +
+        (AuraDeactivated?.GetInvocationList().Length ?? 0) +
+        (AuraStackChanged?.GetInvocationList().Length ?? 0);
 
     private class AuraState
     {
-        public string Name { get; set; } = string.Empty;
-        public object StackValue { get; set; }
-        public DateTime TimeStarted { get; set; }
-        public int DurationSeconds { get; set; }
+        public string Name { get; init; } = string.Empty;
+        public float StackValue { get; set; }
+        public DateTimeOffset TimeStarted { get; init; }
+        public int DurationSeconds { get; init; }
         public bool IsActive { get; set; }
     }
 
@@ -70,82 +52,68 @@ public class AuraMonitorService : IAuraMonitorService
         _pollTimer = new Timer(PollAuras, null, Timeout.Infinite, Timeout.Infinite);
     }
 
-    /// <summary>
-    /// Ensures monitoring is active if there are any event subscribers.
-    /// </summary>
-    /// <param name="pollIntervalMs">Polling interval in milliseconds (default 100ms).</param>
     public void EnsureMonitoring(int pollIntervalMs = 100)
     {
         lock (_lockObject)
         {
-            // Start monitoring if we have subscribers but aren't monitoring
-            if (!_isMonitoring && SubscriberCount > 0)
+            switch (IsMonitoring)
             {
-                _isMonitoring = true;
-                _pollTimer.Change(0, pollIntervalMs);
-            }
-            // Stop monitoring if no subscribers
-            else if (_isMonitoring && SubscriberCount == 0)
-            {
-                _isMonitoring = false;
-                _pollTimer.Change(Timeout.Infinite, Timeout.Infinite);
-                _selfAuraStates.Clear();
-                _targetAuraStates.Clear();
+                case false when SubscriberCount > 0:
+                    IsMonitoring = true;
+                    _pollTimer.Change(0, pollIntervalMs);
+                    break;
+                case true when SubscriberCount == 0:
+                    IsMonitoring = false;
+                    _pollTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                    _selfAuraStates.Clear();
+                    _targetAuraStates.Clear();
+                    break;
             }
         }
     }
 
-    /// <summary>
-    /// Starts monitoring aura changes.
-    /// </summary>
-    /// <param name="pollIntervalMs">Polling interval in milliseconds (default 100ms).</param>
     public void StartMonitoring(int pollIntervalMs = 100)
     {
-        if (_isMonitoring) return;
+        if (IsMonitoring) return;
 
         lock (_lockObject)
         {
-            _isMonitoring = true;
+            IsMonitoring = true;
             _pollTimer.Change(0, pollIntervalMs);
         }
     }
 
-    /// <summary>
-    /// Stops monitoring aura changes.
-    /// </summary>
     public void StopMonitoring()
     {
-        if (!_isMonitoring) return;
+        if (!IsMonitoring) return;
 
         lock (_lockObject)
         {
-            _isMonitoring = false;
+            IsMonitoring = false;
             _pollTimer.Change(Timeout.Infinite, Timeout.Infinite);
         }
     }
 
     private void PollAuras(object? state)
     {
-        // Auto-stop monitoring if no subscribers
+        if (_disposed) return;
+
         if (SubscriberCount == 0)
         {
             StopMonitoring();
             return;
         }
 
-        if (!_isMonitoring) return;
+        if (!IsMonitoring) return;
 
         try
         {
-            // Monitor self auras
             CheckAuras(_selfAuras.Auras, _selfAuraStates, SubjectType.Self);
 
-            // Monitor target auras
             CheckAuras(_targetAuras.Auras, _targetAuraStates, SubjectType.Target);
         }
         catch
         {
-            // Silently handle polling errors to avoid spam
         }
     }
 
@@ -153,42 +121,39 @@ public class AuraMonitorService : IAuraMonitorService
     {
         if (currentAuras == null) return;
 
-        var currentAuraNames = new HashSet<string>(currentAuras.Select(a => a.Name ?? string.Empty));
+        HashSet<string> currentAuraNames = new(currentAuras.Select(a => a.Name ?? string.Empty));
 
-        // Check for new or changed auras
-        foreach (var aura in currentAuras)
+        foreach (Aura aura in currentAuras)
         {
             if (string.IsNullOrEmpty(aura.Name)) continue;
 
-            var stackValue = aura.Value;
+            float stackValue = aura.Value;
 
-            if (stateDict.TryGetValue(aura.Name, out var existingState))
+            if (stateDict.TryGetValue(aura.Name, out AuraState? existingState))
             {
-                // Check if stack value changed
-                if (existingState.StackValue != stackValue)
+                if (existingState.StackValue == stackValue)
                 {
-                    var oldValue = existingState.StackValue;
-                    existingState.StackValue = stackValue;
-
-                    // Fire stack changed event
-                    AuraStackChanged?.Invoke(aura.Name, oldValue, stackValue, subject);
+                    continue;
                 }
+
+                float oldValue = existingState.StackValue;
+                existingState.StackValue = stackValue;
+
+                AuraStackChanged?.Invoke(aura.Name, oldValue, stackValue, subject);
             }
             else
             {
-                // New aura activated
-                var newState = new AuraState
+                AuraState newState = new()
                 {
                     Name = aura.Name,
                     StackValue = stackValue,
-                    TimeStarted = aura.TimeStamp ?? DateTime.Now,
+                    TimeStarted = aura.TimeStamp,
                     DurationSeconds = aura.Duration,
                     IsActive = true
                 };
 
                 stateDict[aura.Name] = newState;
 
-                // Fire activation event
                 AuraActivated?.Invoke(
                     aura.Name,
                     newState.TimeStarted,
@@ -199,21 +164,17 @@ public class AuraMonitorService : IAuraMonitorService
             }
         }
 
-        // Check for removed auras
-        var keysToRemove = new List<string>();
-        foreach (var kvp in stateDict)
+        List<string> keysToRemove = new();
+        foreach (KeyValuePair<string, AuraState> kvp in stateDict)
         {
             if (!currentAuraNames.Contains(kvp.Key))
-            {
                 keysToRemove.Add(kvp.Key);
-            }
         }
 
-        foreach (var key in keysToRemove)
+        foreach (string key in keysToRemove)
         {
-            if (stateDict.TryRemove(key, out var removedState))
+            if (stateDict.TryRemove(key, out AuraState? removedState))
             {
-                // Fire deactivation event
                 AuraDeactivated?.Invoke(removedState.Name, subject);
             }
         }
@@ -222,9 +183,23 @@ public class AuraMonitorService : IAuraMonitorService
     public void Dispose()
     {
         if (_disposed) return;
+        _disposed = true;
 
         StopMonitoring();
         _pollTimer?.Dispose();
-        _disposed = true;
+        _selfAuraStates.Clear();
+        _targetAuraStates.Clear();
+        GC.SuppressFinalize(this);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return default;
+    }
+
+    ~AuraMonitorService()
+    {
+        Dispose();
     }
 }

@@ -39,12 +39,7 @@ public class FlashUtil : IFlashUtil
             if (!EoLHook.IsHooked)
                 EoLHook.Hook();
 
-            // Unsubscribe from old Flash events before disposal
-            if (Flash != null)
-            {
-                Flash.FlashCall -= CallHandler;
-                Flash.Dispose();
-            }
+            CleanupOldFlash();
 
             AxShockwaveFlash flash = new();
             flash.BeginInit();
@@ -52,31 +47,61 @@ public class FlashUtil : IFlashUtil
             flash.Dock = DockStyle.Fill;
             flash.TabIndex = 0;
             flash.FlashCall += CallHandler;
-            
+
             _messenger.Send<FlashChangedMessage<AxShockwaveFlash>>(new(flash));
             flash.EndInit();
             Flash = flash;
             byte[] swf = File.ReadAllBytes("skua.swf");
-            using (MemoryStream stream = new())
-            using (BinaryWriter writer = new(stream))
-            {
-                writer.Write(8 + swf.Length);
-                writer.Write(1432769894);
-                writer.Write(swf.Length);
-                writer.Write(swf);
-                writer.Seek(0, SeekOrigin.Begin);
-                flash.OcxState = new AxHost.State(stream, 1, false, null);
-            }
+            using MemoryStream stream = new();
+            using BinaryWriter writer = new(stream);
+            writer.Write(8 + swf.Length);
+            writer.Write(1432769894);
+            writer.Write(swf.Length);
+            writer.Write(swf);
+            writer.Seek(0, SeekOrigin.Begin);
+            flash.OcxState = new AxHost.State(stream, 1, false, null);
         }
         catch
         {
-            if (MessageBox.Show($"Please, reinstall Clean Flash using the link https://auqw.tk/ under Download Client > Issues\r\nDo you want to open the site?", "Clean Flash missing", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation) == DialogResult.Yes)
-                Ioc.Default.GetRequiredService<IProcessService>().OpenLink("https://auqw.tk/");
+            if (MessageBox.Show($"Please, uninstall and then reinstall CleanFlash via the Gif provided \r\nDo you want view the instructional Gif?", "Clean Flash missing/installed incorrectly", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation) == DialogResult.Yes)
+                Ioc.Default.GetRequiredService<IProcessService>().OpenLink("https://imgur.com/ztsLYZ1");
             Environment.Exit(0);
         }
         finally
         {
             EoLHook.Unhook();
+        }
+    }
+
+    private void CleanupOldFlash()
+    {
+        if (Flash == null) return;
+
+        Flash.FlashCall -= CallHandler;
+
+        try
+        {
+            Flash.Stop();
+        }
+        catch { /* ignored */ }
+
+        object ocx = null;
+        try
+        {
+            ocx = Flash.GetOcx();
+        }
+        catch { /* ignored */ }
+
+        Flash.Dispose();
+        Flash = null;
+
+        if (ocx != null)
+        {
+            try
+            {
+                System.Runtime.InteropServices.Marshal.FinalReleaseComObject(ocx);
+            }
+            catch { /* ignored */ }
         }
     }
 
@@ -99,9 +124,7 @@ public class FlashUtil : IFlashUtil
         try
         {
             object o = Call(function, typeof(T), args);
-            if (o is not null)
-                return (T)o;
-            return (T)DefaultProvider.GetDefault<T>(typeof(T));
+            return o is not null ? (T)o : (T)DefaultProvider.GetDefault<T>(typeof(T));
         }
         catch
         {
@@ -112,7 +135,7 @@ public class FlashUtil : IFlashUtil
     public object Call(string function, Type type, params object[] args)
     {
         if (_lazyManager.Value.ShouldExit && Thread.CurrentThread.Name == "Script Thread")
-            _lazyManager.Value.ScriptCTS?.Token.ThrowIfCancellationRequested();
+            _lazyManager.Value.ScriptCts?.Token.ThrowIfCancellationRequested();
         try
         {
             StringBuilder req = new StringBuilder().Append($"<invoke name=\"{function}\" returntype=\"xml\">");
@@ -205,12 +228,14 @@ public class FlashUtil : IFlashUtil
 
     public void Dispose()
     {
-        EoLHook.Unhook();
-        if (Flash != null)
+        try
         {
-            Flash.FlashCall -= CallHandler;
-            Flash.Dispose();
-            Flash = null;
+            CleanupOldFlash();
+        }
+        catch { /* ignored */ }
+        finally
+        {
+            EoLHook.Unhook();
         }
     }
 }

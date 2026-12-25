@@ -37,17 +37,22 @@ public class HotKeyService : IHotKeyService, IDisposable
             return;
 
         StringCollection? hotkeys = _settingsService.Get<StringCollection>("HotKeys");
-        if (hotkeys is null)
-            return;
+        hotkeys ??= new StringCollection();
+
+        EnsureAllBindingsExist(hotkeys);
+        _settingsService.Set("HotKeys", hotkeys);
 
         foreach (string? hk in hotkeys)
         {
             if (string.IsNullOrEmpty(hk))
                 continue;
 
-            var split = hk.Split('|');
+            string[] split = hk.Split('|');
             if (_hotKeys.ContainsKey(split[0]))
             {
+                if (split.Length < 2 || string.IsNullOrWhiteSpace(split[1]))
+                    continue;
+
                 KeyBinding? kb = ParseToKeyBinding(split[1]);
                 if (kb is null)
                 {
@@ -65,7 +70,7 @@ public class HotKeyService : IHotKeyService, IDisposable
     {
         if (Application.Current?.MainWindow != null)
         {
-            foreach (var binding in _registeredBindings)
+            foreach (KeyBinding binding in _registeredBindings)
             {
                 Application.Current.MainWindow.InputBindings.Remove(binding);
             }
@@ -76,17 +81,19 @@ public class HotKeyService : IHotKeyService, IDisposable
     public List<T> GetHotKeys<T>()
         where T : IHotKey, new()
     {
-        var hotkeys = _settingsService.Get<StringCollection>("HotKeys");
-        if (hotkeys is null)
-            return new();
+        StringCollection hotkeys = _settingsService.Get<StringCollection>("HotKeys") ?? new StringCollection();
+
+        EnsureAllBindingsExist(hotkeys);
+        _settingsService.Set("HotKeys", hotkeys);
 
         List<T> parsed = new();
         foreach (string hk in hotkeys)
         {
             if (string.IsNullOrEmpty(hk))
                 continue;
-            var split = hk.Split('|');
-            parsed.Add(new() { Binding = split[0], Title = _decamelizer.Decamelize(split[0], null), KeyGesture = split[1] });
+            string[] split = hk.Split('|');
+            string gesture = split.Length > 1 ? split[1] : string.Empty;
+            parsed.Add(new() { Binding = split[0], Title = _decamelizer.Decamelize(split[0], null), KeyGesture = gesture });
         }
         return parsed;
     }
@@ -94,9 +101,9 @@ public class HotKeyService : IHotKeyService, IDisposable
     public HotKey? ParseToHotKey(string keyGesture)
     {
         KeyBinding? kb = ParseToKeyBinding(keyGesture);
-        if (kb is null)
-            return null;
-        return new HotKey(kb.Key.ToString(), kb.Modifiers.HasFlag(ModifierKeys.Control), kb.Modifiers.HasFlag(ModifierKeys.Alt), kb.Modifiers.HasFlag(ModifierKeys.Shift));
+        return kb is null
+            ? null
+            : new HotKey(kb.Key.ToString(), kb.Modifiers.HasFlag(ModifierKeys.Control), kb.Modifiers.HasFlag(ModifierKeys.Alt), kb.Modifiers.HasFlag(ModifierKeys.Shift));
     }
 
     private KeyBinding? ParseToKeyBinding(string keyGesture)
@@ -116,19 +123,62 @@ public class HotKeyService : IHotKeyService, IDisposable
                .Replace("alt", string.Empty)
                .Replace("shift", string.Empty)
                .Replace("ctrl", string.Empty)
-               .Replace("ctl", string.Empty);
+               .Replace("ctl", string.Empty)
+               .Trim();
 
         key = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(key);
         if (!string.IsNullOrEmpty(key))
         {
-            KeyConverter k = new();
-            kb.Key = (Key)k.ConvertFromString(key);
+            KeyConverter keyConverter = new();
+            object? convertedKey;
+            try
+            {
+                convertedKey = keyConverter.ConvertFromString(key);
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+
+            if (convertedKey is not Key parsedKey)
+                return null;
+
+            kb.Key = parsedKey;
         }
 
-        if (kb.Key == Key.None)
-            return null;
+        return kb.Key == Key.None ? null : kb;
+    }
 
-        return kb;
+    private void EnsureAllBindingsExist(StringCollection hotkeys)
+    {
+        HashSet<string> existing = new();
+        HashSet<string> usedGestures = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string hk in hotkeys)
+        {
+            if (string.IsNullOrWhiteSpace(hk))
+                continue;
+            string[] split = hk.Split('|');
+            if (split.Length > 0 && !string.IsNullOrWhiteSpace(split[0]))
+                existing.Add(split[0]);
+            if (split.Length > 1 && !string.IsNullOrWhiteSpace(split[1]))
+                usedGestures.Add(split[1]);
+        }
+
+        foreach (string key in _hotKeys.Keys)
+        {
+            if (existing.Contains(key))
+                continue;
+
+            string gesture = string.Empty;
+            if (string.Equals(key, "ToggleLagKiller", StringComparison.Ordinal) && !usedGestures.Contains("F6"))
+                gesture = "F6";
+
+            hotkeys.Add($"{key}|{gesture}");
+        }
     }
 
     private bool _disposed = false;

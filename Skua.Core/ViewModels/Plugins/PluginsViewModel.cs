@@ -22,7 +22,7 @@ public partial class PluginsViewModel : BotControlViewModelBase
         StrongReferenceMessenger.Default.Register<PluginsViewModel, PluginUnloadedMessage, int>(this, (int)MessageChannels.Plugins, PluginUnLoaded);
 
         _plugins.Clear();
-        foreach (var container in PluginManager.Containers)
+        foreach (IPluginContainer container in PluginManager.Containers)
             _plugins.Add(new(container, container.OptionContainer.Options.Count > 0));
     }
 
@@ -41,7 +41,8 @@ public partial class PluginsViewModel : BotControlViewModelBase
     [RelayCommand]
     private void UnloadAllPlugins()
     {
-        PluginManager.Containers.ToList().ForEach(c => PluginManager.Unload(c.Plugin));
+        foreach (IPluginContainer container in PluginManager.Containers)
+            PluginManager.Unload(container.Plugin);
     }
 
     [RelayCommand]

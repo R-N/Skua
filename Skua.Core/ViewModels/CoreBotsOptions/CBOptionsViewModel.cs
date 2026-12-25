@@ -25,10 +25,19 @@ public class CBOptionsViewModel : ObservableObject, IManageCBOptions
     {
         foreach (DisplayOptionItemViewModelBase option in Options)
         {
-            if (option.Tag == "PrivateRooms" && (bool)option.Value == false && _dialogService.ShowMessageBox("Whilst we do offer the option, we highly recommend staying in private rooms while botting. Bot in public at your own risk.\r\n Confirm the use of Public Rooms?", "Public Room Warning", true) == false)
+            if (option.Tag == "PrivateRooms" && !(bool)option.Value && _dialogService.ShowMessageBox("Whilst we do offer the option, we highly recommend staying in private rooms while botting. Bot in public at your own risk.\r\n Confirm the use of Public Rooms?", "Public Room Warning", true) == false)
             {
                 builder.AppendLine($"{option.Tag}: {true}");
                 continue;
+            }
+
+            if (option.Tag == "PrivateRoomNr" && long.TryParse(option.Value?.ToString(), out long room) && room > int.MaxValue)
+            {
+                if (_dialogService.ShowMessageBox($"Private room number cannot be greater than {int.MaxValue}. It will be reset to 100000.", "Room Number Warning", true) == false)
+                {
+                    continue;
+                }
+                option.Value = 100000;
             }
             builder.AppendLine($"{option.Tag}: {option.Value}");
         }
@@ -42,10 +51,21 @@ public class CBOptionsViewModel : ObservableObject, IManageCBOptions
         {
             if (values.TryGetValue(option.Tag, out string? value) && !string.IsNullOrWhiteSpace(value))
             {
-                option.Value = Convert.ChangeType(value, option.DisplayType);
-                continue;
+                try
+                {
+                    option.Value = option.DisplayType == typeof(int)
+                        ? long.TryParse(value, out long longValue) ? longValue is > int.MaxValue or < int.MinValue ? 100000 : (int)longValue : 100000
+                        : Convert.ChangeType(value, option.DisplayType);
+                }
+                catch (Exception)
+                {
+                    option.Value = DefaultValues[option.Tag];
+                }
             }
-            option.Value = DefaultValues[option.Tag];
+            else
+            {
+                option.Value = DefaultValues[option.Tag];
+            }
         }
     }
 }

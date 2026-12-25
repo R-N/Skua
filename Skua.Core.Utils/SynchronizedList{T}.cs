@@ -12,12 +12,26 @@ public class SynchronizedList<T>
     /// <summary>
     /// The items contained in this list.
     /// </summary>
-    public IEnumerable<T> Items => list;
+    public IEnumerable<T> Items
+    {
+        get
+        {
+            lock (sync)
+                return list.ToArray();
+        }
+    }
 
     /// <summary>
     /// Gets the number of elements contained in the <see cref="SynchronizedList{T}"/>
     /// </summary>
-    public int Count => list.Count;
+    public int Count
+    {
+        get
+        {
+            lock (sync)
+                return list.Count;
+        }
+    }
 
     /// <summary>
     /// Adds an object to the end of the <see cref="List{T}"/>.
@@ -69,7 +83,8 @@ public class SynchronizedList<T>
     /// <returns>The first element that matches the conditions defined by the specified predicate, if found; otherwise, the default value for type T.</returns>
     public T? Find(Predicate<T> predicate)
     {
-        return list.Find(predicate);
+        lock (sync)
+            return list.Find(predicate);
     }
 
     /// <summary>
@@ -85,7 +100,7 @@ public class SynchronizedList<T>
     /// <summary>
     /// Determines if any item inside the underlying list satisfies the condition.
     /// </summary>
-    /// <returns><see langword="true"/> if the list is not empty and have atleast one item that satifies the <paramref name="predicate"/>, otherwise <see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> if the list is not empty and have at-least one item that satifies the <paramref name="predicate"/>, otherwise <see langword="false"/>.</returns>
     public bool Any(Func<T, bool> predicate)
     {
         lock (sync)

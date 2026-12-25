@@ -1,9 +1,11 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Shell;
+using Windows.Win32;
+using Windows.Win32.Graphics.Dwm;
 
 namespace Skua.WPF;
 
@@ -25,8 +27,7 @@ public partial class CustomWindow : Window
     /// </summary>
     public bool FixedSize
     {
-        get { return (bool)GetValue(FixedSizeProperty); }
-        set { SetValue(FixedSizeProperty, value); }
+        get => (bool)GetValue(FixedSizeProperty); set => SetValue(FixedSizeProperty, value);
     }
 
     public static readonly DependencyProperty FixedSizeProperty =
@@ -37,8 +38,7 @@ public partial class CustomWindow : Window
     /// </summary>
     public bool HideWindow
     {
-        get { return (bool)GetValue(HideWindowProperty); }
-        set { SetValue(HideWindowProperty, value); }
+        get => (bool)GetValue(HideWindowProperty); set => SetValue(HideWindowProperty, value);
     }
 
     public static readonly DependencyProperty HideWindowProperty =
@@ -46,8 +46,7 @@ public partial class CustomWindow : Window
 
     public string TitleText
     {
-        get { return (string)GetValue(TitleTextProperty); }
-        set { SetValue(TitleTextProperty, value); }
+        get => (string)GetValue(TitleTextProperty); set => SetValue(TitleTextProperty, value);
     }
 
     public static readonly DependencyProperty TitleTextProperty =
@@ -85,7 +84,24 @@ public partial class CustomWindow : Window
         _handle = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         _hook = new HwndSourceHook(WindowChromePatch.WindowProc);
         _handle.AddHook(_hook);
+
+        ApplyRoundedCorners(_handle.Handle);
+
         SourceInitialized -= CustomWindow_SourceInitialized;
+    }
+
+    private static unsafe void ApplyRoundedCorners(IntPtr hwnd)
+    {
+        try
+        {
+            DWM_WINDOW_CORNER_PREFERENCE preference = DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
+            PInvoke.DwmSetWindowAttribute(
+                (Windows.Win32.Foundation.HWND)hwnd,
+                DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE,
+                &preference,
+                sizeof(DWM_WINDOW_CORNER_PREFERENCE));
+        }
+        catch { /* ignored */ }
     }
 
     public override void OnApplyTemplate()

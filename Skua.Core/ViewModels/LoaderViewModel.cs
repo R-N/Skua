@@ -9,7 +9,7 @@ namespace Skua.Core.ViewModels;
 public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
 {
     public LoaderViewModel(IScriptShop shops, IScriptQuest quests, IQuestDataLoaderService questLoader, IClipboardService clipboardService)
-        : base("Loader", 550, 270)
+        : base("Loader", 720, 375)
     {
         _shops = shops;
         _quests = quests;
@@ -34,6 +34,9 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
     private string _inputIDs = string.Empty;
 
     [ObservableProperty]
+    private string _questRange = string.Empty;
+
+    [ObservableProperty]
     private int _selectedIndex;
 
     [ObservableProperty]
@@ -49,7 +52,11 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
         }
         if (SelectedIndex == 1)
         {
-            Task.Factory.StartNew(() => _quests.Load(InputIDs.Split(new char[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x)).ToArray()));
+            string[] parts = InputIDs.Split(new char[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int[] questIds = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+                questIds[i] = int.Parse(parts[i]);
+            Task.Factory.StartNew(() => _quests.Load(questIds));
         }
     }
 
@@ -63,8 +70,10 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
     {
         if (items is null)
             return;
-        IEnumerable<QuestData> quests = items.Cast<QuestData>();
-        _quests.Load(quests.Select(q => q.ID).ToArray());
+        int[] questIds = new int[items.Count];
+        for (int i = 0; i < items.Count; i++)
+            questIds[i] = ((QuestData)items[i]).ID;
+        _quests.Load(questIds);
     }
 
     [RelayCommand]
@@ -73,8 +82,10 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
         if (items is null)
             return;
 
-        IEnumerable<QuestData> quests = items.Cast<QuestData>();
-        _clipboardService.SetText(string.Join(",", quests.Select(q => q.Name)));
+        List<string> names = new(items.Count);
+        foreach (object item in items)
+            names.Add(((QuestData)item).Name);
+        _clipboardService.SetText(string.Join(",", names));
     }
 
     [RelayCommand]
@@ -83,8 +94,25 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
         if (items is null)
             return;
 
-        IEnumerable<QuestData> quests = items.Cast<QuestData>();
-        _clipboardService.SetText(string.Join(",", quests.Select(q => q.ID)));
+        List<int> ids = new(items.Count);
+        foreach (object item in items)
+            ids.Add(((QuestData)item).ID);
+        _clipboardService.SetText(string.Join(",", ids));
+    }
+
+    [RelayCommand]
+    private void CopyQuestsNamesAndIDs(IList<object>? items)
+    {
+        if (items is null)
+            return;
+
+        List<string> lines = new(items.Count);
+        foreach (object item in items)
+        {
+            QuestData quest = (QuestData)item;
+            lines.Add($"// {quest.Name} | {quest.ID}");
+        }
+        _clipboardService.SetText(string.Join(Environment.NewLine, lines));
     }
 
     [RelayCommand]
@@ -97,13 +125,22 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
             IsLoading = true;
             ProgressReport = progress;
         });
-        List<QuestData> questData = await _questLoader.UpdateAsync("Quests.txt", getAll, progress, _loaderCTS.Token);
-        QuestIDs.Clear();
-        QuestIDs.AddRange(questData);
-        IsLoading = false;
-        ProgressReport = string.Empty;
-        _loaderCTS.Dispose();
-        _loaderCTS = null;
+        try
+        {
+            List<QuestData> questData = await _questLoader.UpdateAsync("QuestData.json", getAll, progress, _loaderCTS.Token);
+            QuestIDs.Clear();
+            QuestIDs.AddRange(questData);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            IsLoading = false;
+            ProgressReport = string.Empty;
+            _loaderCTS.Dispose();
+            _loaderCTS = null;
+        }
     }
 
     [RelayCommand]
@@ -112,9 +149,55 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
         IsLoading = true;
         ProgressReport = "Getting quests";
         QuestIDs.Clear();
-        QuestIDs.AddRange(await _questLoader.GetFromFileAsync("Quests.txt"));
+        QuestIDs.AddRange(await _questLoader.GetFromFileAsync("QuestData.json"));
         ProgressReport = string.Empty;
         IsLoading = false;
+    }
+
+    [RelayCommand]
+    private async Task UpdateQuestsRange()
+    {
+        string[] parts = QuestRange.Split(new char[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int startId) || !int.TryParse(parts[1], out int endId))
+        {
+            ProgressReport = "Invalid format. Use: startID, endID";
+            await Task.Delay(2000);
+            ProgressReport = string.Empty;
+            return;
+        }
+
+        if (startId > endId)
+        {
+            ProgressReport = "Start ID must be less than or equal to End ID";
+            await Task.Delay(2000);
+            ProgressReport = string.Empty;
+            return;
+        }
+
+        _loaderCTS = new();
+        QuestIDs.Clear();
+        Progress<string> progress = new(progress =>
+        {
+            IsLoading = true;
+            ProgressReport = progress;
+        });
+        try
+        {
+            List<QuestData> questData = await _questLoader.UpdateRangeAsync("QuestData.json", startId, endId, progress, _loaderCTS.Token);
+            QuestIDs.Clear();
+            QuestIDs.AddRange(questData);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            IsLoading = false;
+            ProgressReport = string.Empty;
+            _loaderCTS.Dispose();
+            _loaderCTS = null;
+        }
     }
 
     [RelayCommand]
@@ -124,6 +207,30 @@ public partial class LoaderViewModel : BotControlViewModelBase, IManagedWindow
         {
             _loaderCTS.Cancel();
             ProgressReport = "Cancelling task...";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdateSelectedQuest(object? item)
+    {
+        if (item is null)
+            return;
+
+        QuestData selectedQuest = (QuestData)item;
+
+        if (selectedQuest is null)
+            return;
+
+
+        try
+        {
+            IsLoading = true;
+            ProgressReport = $"Fake completing quest: {selectedQuest.Name}.";
+            bool questData = await Task.Run(() => _quests.UpdateQuest(selectedQuest.ID));
+            IsLoading = false;
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 }

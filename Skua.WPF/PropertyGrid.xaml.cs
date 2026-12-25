@@ -29,53 +29,56 @@ public partial class PropertyGrid : UserControl
     public static readonly DependencyProperty ValueEditorTemplateSelectorProperty =
         DependencyProperty.Register("ValueEditorTemplateSelector", typeof(DataTemplateSelector), typeof(PropertyGrid), new FrameworkPropertyMetadata(null));
 
+    // Attached property for FullPriorityMode
+    public static readonly DependencyProperty FullPriorityModeProperty =
+        DependencyProperty.RegisterAttached("FullPriorityMode", typeof(bool), typeof(PropertyGrid), new PropertyMetadata(true));
+
+    public static bool GetFullPriorityMode(DependencyObject obj)
+    {
+        return (bool)obj.GetValue(FullPriorityModeProperty);
+    }
+
+    public static void SetFullPriorityMode(DependencyObject obj, bool value)
+    {
+        obj.SetValue(FullPriorityModeProperty, value);
+    }
+
+
     public static readonly RoutedEvent BrowseEvent = EventManager.RegisterRoutedEvent("Browse", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(PropertyGrid));
 
-    public static RoutedCommand NewGuidCommand = new RoutedCommand();
-    public static RoutedCommand EmptyGuidCommand = new RoutedCommand();
-    public static RoutedCommand IncrementGuidCommand = new RoutedCommand();
-    public static RoutedCommand BrowseCommand = new RoutedCommand();
+    public static RoutedCommand NewGuidCommand = new();
+    public static RoutedCommand EmptyGuidCommand = new();
+    public static RoutedCommand IncrementGuidCommand = new();
+    public static RoutedCommand BrowseCommand = new();
 
     public event EventHandler<PropertyGridEventArgs> PropertyChanged;
 
-    public DataGrid BaseGrid
-    {
-        get
-        {
-            return PropertiesGrid;
-        }
-    }
+    public DataGrid BaseGrid => PropertiesGrid;
 
     public event RoutedEventHandler Browse
     {
-        add { AddHandler(BrowseEvent, value); }
-        remove { RemoveHandler(BrowseEvent, value); }
+        add => AddHandler(BrowseEvent, value); remove => RemoveHandler(BrowseEvent, value);
     }
 
     public Brush ReadOnlyBackground
     {
-        get { return (Brush)GetValue(ReadOnlyBackgroundProperty); }
-        set { SetValue(ReadOnlyBackgroundProperty, value); }
+        get => (Brush)GetValue(ReadOnlyBackgroundProperty); set => SetValue(ReadOnlyBackgroundProperty, value);
     }
 
     public object SelectedObject
     {
-        get { return GetValue(SelectedObjectProperty); }
-        set { SetValue(SelectedObjectProperty, value); }
+        get => GetValue(SelectedObjectProperty); set => SetValue(SelectedObjectProperty, value);
     }
 
     public bool IsReadOnly
     {
-        get { return (bool)GetValue(IsReadOnlyProperty); }
-        set { SetValue(IsReadOnlyProperty, value); }
+        get => (bool)GetValue(IsReadOnlyProperty); set => SetValue(IsReadOnlyProperty, value);
     }
+
 
     public bool GroupByCategory
     {
-        get
-        {
-            return PropertiesSource.GroupDescriptions.Count > 0;
-        }
+        get => PropertiesSource.GroupDescriptions.Count > 0;
         set
         {
             if (value)
@@ -125,10 +128,7 @@ public partial class PropertyGrid : UserControl
             throw new ArgumentNullException("dataItem");
 
         DataGridColumn col = GetValueColumn();
-        if (col == null)
-            return null;
-
-        return col.GetCellContent(dataItem);
+        return col?.GetCellContent(dataItem);
     }
 
     public virtual void UpdateCellBindings(object dataItem, string childName, Func<Binding, bool> where, Action<BindingExpression> action)
@@ -145,14 +145,14 @@ public partial class PropertyGrid : UserControl
 
         if (childName == null)
         {
-            foreach (var child in fe.EnumerateVisualChildren(true).OfType<UIElement>())
+            foreach (UIElement child in fe.EnumerateVisualChildren(true).OfType<UIElement>())
             {
                 UpdateBindings(child, where, action);
             }
         }
         else
         {
-            var child = fe.FindVisualChild<FrameworkElement>(childName);
+            FrameworkElement? child = fe.FindVisualChild<FrameworkElement>(childName);
             if (child != null)
             {
                 UpdateBindings(child, where, action);
@@ -168,10 +168,7 @@ public partial class PropertyGrid : UserControl
         if (action == null)
             throw new ArgumentNullException("action");
 
-        if (where == null)
-        {
-            where = b => true;
-        }
+        where ??= b => true;
 
         foreach (DependencyProperty prop in Extensions.EnumerateMarkupDependencyProperties(element))
         {
@@ -191,7 +188,7 @@ public partial class PropertyGrid : UserControl
         string resourceKey = string.Format("{0}", parameter);
         if (string.IsNullOrWhiteSpace(resourceKey))
         {
-            var att = PropertyGridOptionsAttribute.FromProperty(property);
+            PropertyGridOptionsAttribute att = PropertyGridOptionsAttribute.FromProperty(property);
             if (att != null)
             {
                 resourceKey = att.EditorResourceKey;
@@ -207,7 +204,7 @@ public partial class PropertyGrid : UserControl
             }
         }
 
-        var editor = TryFindResource(resourceKey) as Window;
+        Window? editor = TryFindResource(resourceKey) as Window;
         if (editor != null)
         {
             editor.Owner = this.GetVisualSelfOrParent<Window>();
@@ -245,14 +242,12 @@ public partial class PropertyGrid : UserControl
                 }
             }
             editor.DataContext = property;
-            Selector selector = LogicalTreeHelper.FindLogicalNode(editor, "EditorSelector") as Selector;
-            if (selector != null)
+            if (LogicalTreeHelper.FindLogicalNode(editor, "EditorSelector") is Selector selector)
             {
                 selector.SelectedIndex = 0;
             }
 
-            Grid grid = LogicalTreeHelper.FindLogicalNode(editor, "CollectionEditorListGrid") as Grid;
-            if (grid != null && grid.ColumnDefinitions.Count > 2)
+            if (LogicalTreeHelper.FindLogicalNode(editor, "CollectionEditorListGrid") is Grid grid && grid.ColumnDefinitions.Count > 2)
             {
                 if (property.IsCollection && CollectionEditorHasOnlyOneColumn(property))
                 {
@@ -266,8 +261,7 @@ public partial class PropertyGrid : UserControl
                 }
             }
 
-            var pge = editor as IPropertyGridEditor;
-            if (pge != null)
+            if (editor is IPropertyGridEditor pge)
             {
                 if (!pge.SetContext(property, parameter))
                     return null;
@@ -276,7 +270,7 @@ public partial class PropertyGrid : UserControl
         return editor;
     }
 
-    private static readonly HashSet<Type> _collectionEditorHasOnlyOneColumnList = new HashSet<Type>(new[]
+    private static readonly HashSet<Type> _collectionEditorHasOnlyOneColumnList = new(new[]
         {
             typeof(string), typeof(decimal), typeof(byte), typeof(sbyte), typeof(float), typeof(double),
             typeof(int), typeof(uint), typeof(short), typeof(ushort), typeof(long), typeof(ulong),
@@ -290,14 +284,10 @@ public partial class PropertyGrid : UserControl
         if (property == null)
             throw new ArgumentNullException("property");
 
-        var att = PropertyGridOptionsAttribute.FromProperty(property);
-        if (att != null)
-            return att.CollectionEditorHasOnlyOneColumn;
-
-        if (_collectionEditorHasOnlyOneColumnList.Contains(property.CollectionItemPropertyType))
-            return true;
-
-        return !PropertyGridDataProvider.HasProperties(property.CollectionItemPropertyType);
+        PropertyGridOptionsAttribute att = PropertyGridOptionsAttribute.FromProperty(property);
+        return att != null
+            ? att.CollectionEditorHasOnlyOneColumn
+            : _collectionEditorHasOnlyOneColumnList.Contains(property.CollectionItemPropertyType) || !PropertyGridDataProvider.HasProperties(property.CollectionItemPropertyType);
     }
 
     public virtual bool? ShowEditor(string propertyName, object parameter)
@@ -306,10 +296,7 @@ public partial class PropertyGrid : UserControl
             throw new ArgumentNullException("propertyName");
 
         PropertyGridProperty property = GetProperty(propertyName);
-        if (property == null)
-            return null;
-
-        return ShowEditor(property, parameter);
+        return property == null ? null : ShowEditor(property, parameter);
     }
 
     public virtual bool? ShowEditor(PropertyGridProperty property, object parameter)
@@ -321,7 +308,7 @@ public partial class PropertyGrid : UserControl
         if (editor != null)
         {
             bool? ret;
-            var go = property.DataProvider.Data as IPropertyGridObject;
+            IPropertyGridObject? go = property.DataProvider.Data as IPropertyGridObject;
             if (go != null)
             {
                 if (go.TryShowEditor(property, editor, out ret))
@@ -330,11 +317,16 @@ public partial class PropertyGrid : UserControl
                 RefreshSelectedObject(editor);
             }
 
-            ret = editor.ShowDialog();
-            if (go != null)
+            if (property.IsCollection && GetFullPriorityMode(editor))
             {
-                go.EditorClosed(property, editor);
+                ret = editor.ShowDialog();
             }
+            else
+            {
+                editor.Show();
+                ret = null;
+            }
+            go?.EditorClosed(property, editor);
             return ret;
         }
         return null;
@@ -342,12 +334,12 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnBrowseCommandExecuted(object sender, ExecutedRoutedEventArgs e)
     {
-        var browse = new RoutedEventArgs(BrowseEvent, e.OriginalSource);
+        RoutedEventArgs browse = new(BrowseEvent, e.OriginalSource);
         RaiseEvent(browse);
         if (browse.Handled)
             return;
 
-        var property = PropertyGridProperty.FromEvent(e);
+        PropertyGridProperty property = PropertyGridProperty.FromEvent(e);
         if (property != null)
         {
             property.Executed(sender, e);
@@ -360,8 +352,7 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnGuidCommandExecuted(object sender, ExecutedRoutedEventArgs e)
     {
-        var tb = e.OriginalSource as TextBox;
-        if (tb != null)
+        if (e.OriginalSource is TextBox tb)
         {
             if (NewGuidCommand.Equals(e.Command))
             {
@@ -399,7 +390,7 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnGuidCommandCanExecute(object sender, CanExecuteRoutedEventArgs e)
     {
-        var property = PropertyGridProperty.FromEvent(e);
+        PropertyGridProperty property = PropertyGridProperty.FromEvent(e);
         if (property != null && (property.PropertyType == typeof(Guid) || property.PropertyType == typeof(Guid?)))
         {
             e.CanExecute = true;
@@ -408,14 +399,7 @@ public partial class PropertyGrid : UserControl
 
     public DataTemplateSelector ValueEditorTemplateSelector
     {
-        get
-        {
-            return (DataTemplateSelector)GetValue(ValueEditorTemplateSelectorProperty);
-        }
-        set
-        {
-            SetValue(ValueEditorTemplateSelectorProperty, value);
-        }
+        get => (DataTemplateSelector)GetValue(ValueEditorTemplateSelectorProperty); set => SetValue(ValueEditorTemplateSelectorProperty, value);
     }
 
     public virtual PropertyGridDataProvider CreateDataProvider(object value)
@@ -430,7 +414,7 @@ public partial class PropertyGrid : UserControl
 
     private static void IsReadOnlyPropertyChanged(DependencyObject source, DependencyPropertyChangedEventArgs e)
     {
-        var grid = (PropertyGrid)source;
+        PropertyGrid grid = (PropertyGrid)source;
         grid.PropertiesSource.Source = grid.PropertiesSource.Source;
     }
 
@@ -443,17 +427,14 @@ public partial class PropertyGrid : UserControl
         BindingExpression expr = element.GetBindingExpression(FocusManager.FocusedElementProperty);
         if (expr != null && expr.ParentBinding != null && expr.ParentBinding.ElementName != null)
         {
-            var child = element.FindFocusableVisualChild<FrameworkElement>(expr.ParentBinding.ElementName);
-            if (child != null)
-            {
-                child.Focus();
-            }
+            FrameworkElement? child = element.FindFocusableVisualChild<FrameworkElement>(expr.ParentBinding.ElementName);
+            child?.Focus();
         }
     }
 
     public static void RefreshSelectedObject(DependencyObject editor)
     {
-        foreach (var grid in editor.GetChildren<PropertyGrid>())
+        foreach (PropertyGrid grid in editor.GetChildren<PropertyGrid>())
         {
             grid.RefreshSelectedObject();
         }
@@ -469,11 +450,10 @@ public partial class PropertyGrid : UserControl
 
     private static void SelectedObjectPropertyChanged(DependencyObject source, DependencyPropertyChangedEventArgs e)
     {
-        var grid = (PropertyGrid)source;
+        PropertyGrid grid = (PropertyGrid)source;
 
         // Always try to unsubscribe from old value
-        var oldPc = e.OldValue as INotifyPropertyChanged;
-        if (oldPc != null)
+        if (e.OldValue is INotifyPropertyChanged oldPc)
         {
             try
             {
@@ -488,19 +468,11 @@ public partial class PropertyGrid : UserControl
             return;
         }
 
-        var roa = e.NewValue.GetType().GetAttribute<ReadOnlyAttribute>();
-        if (roa != null && roa.IsReadOnly)
-        {
-            grid.IsReadOnly = true;
-        }
-        else
-        {
-            grid.IsReadOnly = false;
-        }
+        ReadOnlyAttribute? roa = e.NewValue.GetType().GetAttribute<ReadOnlyAttribute>();
+        grid.IsReadOnly = roa != null && roa.IsReadOnly;
 
         // Subscribe to new value
-        var newPc = e.NewValue as INotifyPropertyChanged;
-        if (newPc != null)
+        if (e.NewValue is INotifyPropertyChanged newPc)
         {
             // Use weak event pattern to prevent leaks
             WeakEventManager<INotifyPropertyChanged, PropertyChangedEventArgs>
@@ -524,11 +496,7 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnPropertyChanged(object sender, PropertyGridEventArgs e)
     {
-        var handler = PropertyChanged;
-        if (handler != null)
-        {
-            handler(sender, e);
-        }
+        PropertyChanged?.Invoke(sender, e);
     }
 
     public virtual PropertyGridProperty GetProperty(string name)
@@ -537,10 +505,7 @@ public partial class PropertyGrid : UserControl
             throw new ArgumentNullException("name");
 
         PropertyGridDataProvider context = GetDataProvider();
-        if (context == null)
-            return null;
-
-        return context.Properties.FirstOrDefault(p => p.Name.EqualsIgnoreCase(name));
+        return context?.Properties.FirstOrDefault(p => p.Name.EqualsIgnoreCase(name));
     }
 
     public virtual PropertyGridDataProvider GetDataProvider()
@@ -557,7 +522,7 @@ public partial class PropertyGrid : UserControl
         if (property != null)
         {
             bool forceRaise = false;
-            var options = PropertyGridOptionsAttribute.FromProperty(property);
+            PropertyGridOptionsAttribute options = PropertyGridOptionsAttribute.FromProperty(property);
             if (options != null)
             {
                 forceRaise = options.ForcePropertyChanged;
@@ -570,37 +535,19 @@ public partial class PropertyGrid : UserControl
 
     public virtual void OnToggleButtonIsCheckedChanged(object sender, RoutedEventArgs e)
     {
-        var button = e.OriginalSource as ToggleButton;
-        if (button != null)
+        if (e.OriginalSource is ToggleButton button)
         {
-            var item = button.DataContext as PropertyGridItem;
-            if (item != null && item.Property != null && item.Property.IsEnum && item.Property.IsFlagsEnum)
+            if (button.DataContext is PropertyGridItem item && item.Property != null && item.Property.IsEnum && item.Property.IsFlagsEnum)
             {
                 if (button.IsChecked.HasValue)
                 {
                     ulong itemValue = PropertyGridComboBoxExtension.EnumToUInt64(item.Property, item.Value);
                     ulong propertyValue = PropertyGridComboBoxExtension.EnumToUInt64(item.Property, item.Property.Value);
-                    ulong newValue;
-                    if (button.IsChecked.Value)
-                    {
-                        if (itemValue == 0)
-                        {
-                            newValue = 0;
-                        }
-                        else
-                        {
-                            newValue = propertyValue | itemValue;
-                        }
-                    }
-                    else
-                    {
-                        newValue = propertyValue & ~itemValue;
-                    }
-
+                    ulong newValue = button.IsChecked.Value ? itemValue == 0 ? 0 : propertyValue | itemValue : propertyValue & ~itemValue;
                     object propValue = PropertyGridComboBoxExtension.EnumToObject(item.Property, newValue);
                     item.Property.Value = propValue;
 
-                    var li = button.GetVisualSelfOrParent<ListBoxItem>();
+                    ListBoxItem? li = button.GetVisualSelfOrParent<ListBoxItem>();
                     if (li != null)
                     {
                         ItemsControl parent = ItemsControl.ItemsControlFromItemContainer(li);
@@ -608,14 +555,14 @@ public partial class PropertyGrid : UserControl
                         {
                             if (button.IsChecked.Value && itemValue == 0)
                             {
-                                foreach (var gridItem in parent.Items.OfType<PropertyGridItem>())
+                                foreach (PropertyGridItem gridItem in parent.Items.OfType<PropertyGridItem>())
                                 {
                                     gridItem.IsChecked = PropertyGridComboBoxExtension.EnumToUInt64(item.Property, gridItem.Value) == 0;
                                 }
                             }
                             else
                             {
-                                foreach (var gridItem in parent.Items.OfType<PropertyGridItem>())
+                                foreach (PropertyGridItem gridItem in parent.Items.OfType<PropertyGridItem>())
                                 {
                                     ulong gridItemValue = PropertyGridComboBoxExtension.EnumToUInt64(item.Property, gridItem.Value);
                                     if (gridItemValue == 0)
@@ -638,11 +585,9 @@ public partial class PropertyGrid : UserControl
     {
         if (e.Key == Key.Space)
         {
-            var item = e.OriginalSource as ListBoxItem;
-            if (item != null)
+            if (e.OriginalSource is ListBoxItem item)
             {
-                var gridItem = item.DataContext as PropertyGridItem;
-                if (gridItem != null)
+                if (item.DataContext is PropertyGridItem gridItem)
                 {
                     if (gridItem.IsChecked.HasValue)
                     {
@@ -655,19 +600,15 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnEditorWindowSaveExecuted(object sender, ExecutedRoutedEventArgs e)
     {
-        var window = (Window)sender;
-        var prop = window.DataContext as PropertyGridProperty;
-        if (prop != null)
-        {
-            prop.Executed(sender, e);
-        }
+        Window window = (Window)sender;
+        PropertyGridProperty? prop = window.DataContext as PropertyGridProperty;
+        prop?.Executed(sender, e);
     }
 
     protected virtual void OnEditorWindowSaveCanExecute(object sender, CanExecuteRoutedEventArgs e)
     {
-        var window = (Window)sender;
-        var prop = window.DataContext as PropertyGridProperty;
-        if (prop != null)
+        Window window = (Window)sender;
+        if (window.DataContext is PropertyGridProperty prop)
         {
             prop.CanExecute(sender, e);
             if (e.Handled)
@@ -678,9 +619,8 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnEditorWindowCloseExecuted(object sender, ExecutedRoutedEventArgs e)
     {
-        var window = (Window)sender;
-        var prop = window.DataContext as PropertyGridProperty;
-        if (prop != null)
+        Window window = (Window)sender;
+        if (window.DataContext is PropertyGridProperty prop)
         {
             prop.Executed(sender, e);
             if (e.Handled)
@@ -691,9 +631,8 @@ public partial class PropertyGrid : UserControl
 
     protected virtual void OnEditorWindowCloseCanExecute(object sender, CanExecuteRoutedEventArgs e)
     {
-        var window = (Window)sender;
-        var prop = window.DataContext as PropertyGridProperty;
-        if (prop != null)
+        Window window = (Window)sender;
+        if (window.DataContext is PropertyGridProperty prop)
         {
             prop.CanExecute(sender, e);
             if (e.Handled)
@@ -719,14 +658,12 @@ public partial class PropertyGrid : UserControl
 
         if (e.AddedItems.Count > 0)
         {
-            var obj = sender as FrameworkElement;
-            if (obj != null)
+            if (sender is FrameworkElement obj)
             {
-                var window = obj.GetSelfOrParent<Window>();
+                Window window = obj.GetSelfOrParent<Window>();
                 if (window != null)
                 {
-                    var pg = LogicalTreeHelper.FindLogicalNode(window, childPropertyGridName) as PropertyGrid;
-                    if (pg != null)
+                    if (LogicalTreeHelper.FindLogicalNode(window, childPropertyGridName) is PropertyGrid pg)
                     {
                         if (parentGrid != null)
                         {

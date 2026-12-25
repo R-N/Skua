@@ -1,12 +1,12 @@
-﻿using CommunityToolkit.Mvvm.DependencyInjection;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using Newtonsoft.Json;
 using Skua.Core.Interfaces;
-using Skua.Core.Interfaces.Auras;
 using Skua.Core.Interfaces.Services;
 using Skua.Core.Messaging;
 using Skua.Core.Models;
 using Skua.Core.Models.Items;
+using Skua.Core.Threading;
 using Skua.Core.Utils;
 using System.Diagnostics;
 
@@ -16,10 +16,13 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
 {
     private CancellationTokenSource? ScriptInterfaceCTS;
     private readonly Thread ScriptInterfaceThread;
+    private GameStateChannel? _stateChannel;
+    private GameApiThreadSafeWrapper? _apiWrapper;
     private const int _timerDelay = 20;
     private readonly TimeLimiter _limit = new();
     private readonly ILogService _logger;
     private readonly IDialogService _dialogService;
+    private readonly ISettingsService _settingsService;
 
     public bool ShouldExit => Manager.ShouldExit;
     public Version Version { get; }
@@ -58,6 +61,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     public IScriptServers Servers { get; }
     public IScriptHandlers Handlers { get; }
     public ICaptureProxy GameProxy { get; }
+    public IScriptAccounts Accounts { get; }
     public IScriptOptionContainer? Config => Manager.Config;
     public Random Random { get; set; } = new Random();
 
@@ -97,7 +101,8 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         IDialogService dialogService,
         ISettingsService settingsService,
         IAuraMonitorService auraMonitorService,
-        IUltraBossHelper ultraBossHelper)
+        IUltraBossHelper ultraBossHelper,
+        IScriptAccounts accounts)
     {
         _logger = logger;
         Manager = manager;
@@ -135,9 +140,18 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         Flash = flash;
         AuraMonitor = auraMonitorService;
         UltraBossHelper = ultraBossHelper;
+        Accounts = accounts;
+        _settingsService = settingsService;
 
         Version = Version.Parse(settingsService.Get("ApplicationVersion", "0.0.0.0"));
 
+        _stateChannel = new GameStateChannel(_ => { }, 100);
+        _stateChannel.Start();
+        if (events is ScriptEvent scriptEvent)
+            scriptEvent.SetStateChannel(_stateChannel);
+
+        _apiWrapper = new GameApiThreadSafeWrapper(this, 1);
+        _apiWrapper.Start();
         Flash.FlashCall += HandleFlashCall;
 
         ScriptInterfaceThread = new(() =>
@@ -165,6 +179,12 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         return Task.Run(async () => { await Task.Delay(delay); action(this); });
     }
 
+    public void SellJunk()
+    {
+        IJunkService? junkService = Ioc.Default.GetService<IJunkService>();
+        junkService?.SellAllJunk();
+    }
+
     public void Log(string message)
     {
         CheckScriptTermination();
@@ -174,7 +194,29 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     public void Sleep(int ms)
     {
         CheckScriptTermination();
-        Thread.Sleep(ms);
+
+        // For longer sleeps, break them up to check for cancellation more frequently
+        if (ms > 1000)
+        {
+            int remaining = ms;
+            while (remaining > 0)
+            {
+                CheckScriptTermination();
+                int chunk = Math.Min(500, remaining);
+                Thread.Sleep(chunk);
+                remaining -= chunk;
+            }
+        }
+        else
+        {
+            Thread.Sleep(ms);
+        }
+    }
+
+    public async Task SleepAsync(int ms)
+    {
+        CheckScriptTermination();
+        await Task.Delay(ms);
     }
 
     private void CheckScriptTermination()
@@ -207,7 +249,12 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
 
     public void Stop(bool runScriptStoppingEvent = true)
     {
-        Manager.StopScript(runScriptStoppingEvent);
+        _ = Manager.StopScript(runScriptStoppingEvent);
+    }
+
+    public async Task StopAsync(bool runScriptStoppingEvent = true)
+    {
+        await Manager.StopScript(runScriptStoppingEvent);
     }
 
     private void ScriptTimer(CancellationToken token)
@@ -292,8 +339,12 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         string connDetail = Flash.IsNull("mcConnDetail.stage") ? "null" : Flash.GetGameObject("mcConnDetail.txtDetail.text", "null")!;
         if (connDetail == "null")
             return (Environment.TickCount, connDetail);
-        if (connDetail.Contains("has been lost") && !_waitForLogin)
-            OnLogout();
+        string connDetailLower = connDetail.ToLowerInvariant();
+        if ((connDetailLower.Contains("has been lost") || connDetailLower.Contains("restart") || connDetailLower.Contains("maintenance")) && !_waitForLogin)
+        {
+            Log($"Connection state changed ({connDetail}). Triggering re-login.");
+            _ = OnLogout();
+        }
         else if (Environment.TickCount - lastConnChange >= Options.LoadTimeout && connDetail == lastConnDetail && !_waitForLogin)
         {
             if (connDetail.Contains("loading map"))
@@ -325,9 +376,9 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     /// </summary>
     private void RunScriptHandlers()
     {
-        if (!Handlers.CurrentHandlers.Any())
+        if (Handlers.CurrentHandlers.ToList().Count == 0)
             return;
-        List<IHandler> rem = new();
+        List<IHandler> rem = [];
         foreach (IHandler handler in Handlers.CurrentHandlers.ToList())
         {
             _limit.LimitedRun("handler_" + handler.Name, handler.Ticks * _timerDelay, () =>
@@ -339,27 +390,39 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         Handlers.Remove(rem);
     }
 
-    private void HandleFlashCall(string name, object[] args)
+    private void HandleFlashCall(string name, object[]? args)
     {
         switch (name)
         {
             case "pre-load":
                 Schedule(1000, _ =>
                 {
-                    var configPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Skua", "background-config.json");
                     try
                     {
-                        Flash.Call("setBgConfigPath", "file:///" + configPath.Replace('\\', '/'));
+                        string sBG = _settingsService.Get("sBG", "Generic2.swf");
+                        string? customBackgroundPath = _settingsService.Get<string?>("CustomBackgroundPath", null);
+                        Flash.Call("setBackgroundValues", sBG, customBackgroundPath ?? "");
                     }
                     catch (Exception ex)
                     {
-                        Log($"Could not set background config path: {ex.Message}");
+                        Log($"Could not set background values: {ex.Message}");
                     }
                 });
                 break;
 
             case "loaded":
                 Initialize();
+                break;
+
+            case "openWebsite":
+                if (args is { Length: > 0 } && args[0] is string url)
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = url,
+                        UseShellExecute = true
+                    });
+                }
                 break;
 
             case "debug":
@@ -382,8 +445,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "moveToArea":
-                            Options.CustomName = !string.IsNullOrWhiteSpace(Options.CustomName) ? Options.CustomName : Player.Username;
-                            Options.CustomGuild = !string.IsNullOrWhiteSpace(Options.CustomGuild) ? Options.CustomGuild : Player.Guild;
+                            Stats.GetSpace();
                             Messenger.Send<MapChangedMessage, int>(new(Convert.ToString(data.strMapName)), (int)MessageChannels.GameEvents);
                             Map.FilePath = Convert.ToString(data.strMapFileName);
                             Map.LastMap = Convert.ToString(data.strMapName);
@@ -409,27 +471,39 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             }
                             if (data.a is not null)
                             {
-                                foreach (var a in data.a)
+                                foreach (dynamic? a in data.a)
                                 {
                                     if (a is null)
                                         continue;
 
-                                    if (a.aura is not null && (string)a.aura["nam"] is "Counter Attack")
+                                    if (a.aura is null || (string)a.aura["nam"] is not "Counter Attack")
                                     {
-                                        Messenger.Send<CounterAttackMessage, int>(new(true), (int)MessageChannels.GameEvents);
-                                        break;
+                                        continue;
                                     }
+
+                                    Messenger.Send<CounterAttackMessage, int>(new(true), (int)MessageChannels.GameEvents);
+                                    break;
                                 }
                             }
                             break;
 
                         case "sellItem":
-                            Messenger.Send<ItemSoldMessage, int>(new(data.CharItemID, data.iQty, data.iQtyNow, data.intAmount, data.bCoins == 1), (int)MessageChannels.GameEvents);
+                            Stats.GetSpace();
+                            Messenger.Send<ItemSoldMessage, int>(new(
+                                Convert.ToInt32(data.CharItemID),
+                                Convert.ToInt32(data.iQty),
+                                Convert.ToInt32(data.iQtyNow),
+                                Convert.ToInt32(data.intAmount),
+                                Convert.ToInt32(data.bCoins) == 1),
+                                (int)MessageChannels.GameEvents);
                             break;
 
                         case "buyItem":
                             if (data.bitSuccess == 1)
+                            {
                                 Messenger.Send<ItemBoughtMessage, int>(new(Convert.ToInt32(data.CharItemID)), (int)MessageChannels.GameEvents);
+                                Stats.GetSpace();
+                            }
                             break;
 
                         case "dropItem":
@@ -442,9 +516,8 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             string addItems = Convert.ToString(data["items"]);
                             Dictionary<int, dynamic> addedItem = JsonConvert.DeserializeObject<Dictionary<int, dynamic>>(addItems)!;
                             int itemID = addedItem.Keys.First()!;
-                            ItemBase invItem = Inventory.GetItem(itemID)!;
-                            if (invItem is null)
-                                invItem = TempInv.GetItem(itemID)!;
+                            ItemBase invItem = Inventory.GetItem(itemID) ?? TempInv.GetItem(itemID)!;
+                            Stats.GetSpace();
                             if (invItem is null)
                             {
                                 invItem = Bank.GetItem(itemID)!;
@@ -459,7 +532,10 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                         case "getDrop":
                             bool toBank = Convert.ToBoolean(data.bBank);
                             if (data.bSuccess == 1)
+                            {
                                 Stats.Drops += (int)data.iQty;
+                                Stats.GetSpace();
+                            }
                             if (toBank)
                             {
                                 ItemBase bankItem = Bank.GetItem(Convert.ToInt32(data.ItemID))!;
@@ -484,10 +560,12 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "loadBank":
+                            Stats.GetSpace();
                             Messenger.Send<BankLoadedMessage, int>((int)MessageChannels.GameEvents);
                             break;
 
                         case "loadShop":
+                            Stats.GetSpace();
                             Messenger.Send<ShopLoadedMessage, int>(new(new(Shops.ID, Shops.Name, Shops.Items)), (int)MessageChannels.GameEvents);
                             break;
                     }
@@ -508,6 +586,9 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             break;
 
                         case "loginResponse":
+                            Stats.GetSpace();
+                            Options.CustomName = string.Empty;
+                            Options.CustomGuild = string.Empty;
                             Messenger.Send<LoginMessage, int>(new(Convert.ToString(data[4])), (int)MessageChannels.GameEvents);
                             break;
                     }
@@ -524,6 +605,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                         break;
 
                     case "buyItem":
+                        Stats.GetSpace();
                         Messenger.Send<TryBuyItemMessage, int>(new(int.Parse(parts[5]), int.Parse(parts[4]), int.Parse(parts[6])), (int)MessageChannels.GameEvents);
                         break;
 
@@ -536,7 +618,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                         if (parts.Length >= 5 && parts[4] == "logout")
                         {
                             Messenger.Send<LogoutMessage, int>((int)MessageChannels.GameEvents);
-                            OnLogout();
+                            _ = OnLogout();
                         }
                         break;
                 }
@@ -549,21 +631,21 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     private volatile bool _waitForLogin;
     private CancellationTokenSource? _reloginCTS;
 
-    private void OnLogout()
+    private async Task OnLogout()
     {
         if (!Options.AutoRelogin || _waitForLogin)
             return;
 
         if (_reloginTask is not null && !_waitForLogin)
         {
-            Log("Relogin task already running.");
+            Log("Re-login task already running.");
             _waitForLogin = true;
             return;
         }
 
-        Log("Autorelogin triggered.");
+        Log("Auto re-login triggered.");
         bool wasRunning = Manager.ScriptRunning;
-        Manager.StopScript();
+        await Manager.StopScript();
         bool kicked = Player.Kicked;
         _waitForLogin = true;
         Messenger.Send<ReloginTriggeredMessage, int>(new(kicked), (int)MessageChannels.GameEvents);
@@ -574,15 +656,17 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     private void Relogin(int delay, bool startScript)
     {
         Servers.Logout();
-        Log($"Waiting {delay}ms for relogin.");
+        Log($"Waiting {delay}ms for re-login.");
         _reloginCTS = new CancellationTokenSource();
         _reloginTask = Schedule(delay, async _ =>
         {
             Stats.Relogins++;
             bool relogged = await Servers.EnsureRelogin(_reloginCTS.Token);
-            if (startScript)
-                await Ioc.Default.GetService<IScriptManager>()!.StartScriptAsync();
-            Log($"Relogin was {(relogged ? "successful" : "cancelled or unsuccessful")}.");
+            if (startScript && relogged)
+                await Ioc.Default.GetService<IScriptManager>()!.StartScript();
+            else if (startScript && !relogged)
+                Log("Skipping script restart because re-login did not succeed.");
+            Log($"Re-login was {(relogged ? "successful" : "cancelled or unsuccessful")}.");
             _reloginCTS.Dispose();
             _reloginCTS = null;
             _reloginTask = null;
@@ -605,26 +689,31 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
             if (disposing)
             {
                 // Unsubscribe from Flash events
-                if (Flash != null)
-                {
-                    Flash.FlashCall -= HandleFlashCall;
-                }
+                Flash.FlashCall -= HandleFlashCall;
 
                 // Cancel and clean up the script interface thread
                 ScriptInterfaceCTS?.Cancel();
-                if (ScriptInterfaceThread != null && ScriptInterfaceThread.IsAlive)
+                if (ScriptInterfaceThread is { IsAlive: true })
                 {
                     // Give the thread time to finish gracefully
                     if (!ScriptInterfaceThread.Join(1000))
                     {
                         // Force abort if it doesn't finish in time
-                        try { ScriptInterfaceThread.Interrupt(); } catch { }
+                        try { ScriptInterfaceThread.Interrupt(); } catch {/* ignored */ }
                     }
                 }
                 ScriptInterfaceCTS?.Dispose();
                 ScriptInterfaceCTS = null;
+                _apiWrapper?.StopAsync().GetAwaiter().GetResult();
+                _apiWrapper = null;
 
-                // Cancel and clean up relogin task
+                if (_stateChannel != null)
+                {
+                    _stateChannel.StopAsync().GetAwaiter().GetResult();
+                    _stateChannel.Dispose();
+                    _stateChannel = null;
+                }
+
                 _reloginCTS?.Cancel();
                 _reloginCTS?.Dispose();
                 _reloginCTS = null;

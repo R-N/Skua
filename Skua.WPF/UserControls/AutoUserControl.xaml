@@ -18,6 +18,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="auto" />
             <RowDefinition Height="auto" />
+            <RowDefinition Height="auto" />
         </Grid.RowDefinitions>
 
         <!--#region Auto-->
@@ -50,18 +51,13 @@
             Grid.ColumnSpan="2"
             Margin="0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="2*" />
                 <ColumnDefinition Width="2*" />
             </Grid.ColumnDefinitions>
             <DockPanel Grid.Column="0" Margin="0,0,3,0">
-                <Button
-                    materialDesign:ButtonAssist.CornerRadius="0 2 2 0"
-                    Command="{Binding ReloadClassesCommand}"
-                    Content="{materialDesign:PackIcon Kind=Reload}"
-                    DockPanel.Dock="Right" />
                 <ComboBox
                     Margin="0,0,3,0"
+                    DropDownOpened="ComboBox_DropDownOpened"
                     materialDesign:HintAssist.Hint="Class"
                     ItemsSource="{Binding PlayerClasses}"
                     SelectedItem="{Binding SelectedClass}" />
@@ -69,17 +65,22 @@
             <ComboBox
                 Grid.Column="1"
                 Height="32"
-                Margin="6,0"
+                Margin="3,0,0,0"
                 materialDesign:HintAssist.Hint="Mode"
-                ItemsSource="{Binding CurrentClassModes}"
-                SelectedItem="{Binding SelectedClassMode}" />
-            <CheckBox
-                Grid.Column="2"
-                HorizontalAlignment="Stretch"
-                Content="Use Selected"
-                IsChecked="{Binding UseSelectedClass}"
-                Style="{StaticResource MaterialDesignFilterChipPrimaryOutlineCheckBox}" />
+                ItemsSource="{Binding CurrentClassModeStrings}"
+                SelectedItem="{Binding SelectedClassModeString}" />
         </Grid>
+        <!--#endregion-->
+
+        <!--#region Manual MapID-->
+        <TextBox
+            Grid.Row="2"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Margin="0,6,0,0"
+            materialDesign:HintAssist.Hint="Manual MapIDs (optional)"
+            Text="{Binding ManualMapIDs, UpdateSourceTrigger=PropertyChanged}"
+            ToolTip="Enter MapIDs separated by commas for priority targeting (e.g., 12345, 67890). First available monster in the list will be attacked. If it dies, switches to next available, but returns to first when it respawns." />
         <!--#endregion-->
     </Grid>
 </UserControl>

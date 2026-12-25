@@ -32,24 +32,96 @@ public partial class AutoViewModel : BotControlViewModelBase, IDisposable
     private ClassUseMode? _selectedClassMode;
 
     [ObservableProperty]
-    private bool _useSelectedClass;
+    private string? _selectedClassModeString;
+
+    [ObservableProperty]
+    private string? _manualMapIDs;
+
+    async partial void OnSelectedClassStringChanged(string? value)
+    {
+        await EquipSelectedClassAsync();
+    }
+
+    async partial void OnSelectedClassModeStringChanged(string? value)
+    {
+        await LoadSelectedClassMode();
+    }
 
     public IScriptAuto Auto { get; }
-    public List<string>? PlayerClasses => _inventory.Items?.Where(i => i.Category == ItemCategory.Class).Select(i => i.Name).ToList();
+    public List<string>? PlayerClasses
+    {
+        get
+        {
+            if (_inventory.Items is null)
+                return null;
 
-    private string? _selectedClass;
+            List<string> classes = new();
+            foreach (ItemBase item in _inventory.Items)
+            {
+                if (item.Category == ItemCategory.Class)
+                    classes.Add(item.Name);
+            }
+
+            return classes
+                .OrderBy(name => name, System.StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
+
+    [ObservableProperty]
+    private List<string> _currentClassModeStrings = new();
+
+    [ObservableProperty]
+    private string? _selectedClassString;
 
     public string? SelectedClass
     {
-        get { return _selectedClass; }
+        get => _selectedClassString;
         set
         {
-            if (SetProperty(ref _selectedClass, value) && value is not null)
+            if (SetProperty(ref _selectedClassString, value) && value is not null)
             {
                 CurrentClassModes = new();
-                CurrentClassModes.AddRange(_advancedSkills.LoadedSkills.Where(s => s.ClassName == _selectedClass).Select(s => s.ClassUseMode));
+                CurrentClassModeStrings = new List<string>();
+                foreach (AdvancedSkill skill in _advancedSkills.LoadedSkills)
+                {
+                    if (skill.ClassName == _selectedClassString)
+                        CurrentClassModes.Add(skill.ClassUseMode);
+                }
+
+                Dictionary<string, List<string>> classModes = _advancedSkills.GetAvailableClassModes();
+                if (classModes.TryGetValue(_selectedClassString, out List<string>? modes))
+                {
+                    CurrentClassModeStrings = new List<string>(modes.OrderBy(x => x));
+                }
+
                 OnPropertyChanged(nameof(CurrentClassModes));
+
+                if (CurrentClassModes.Count > 0)
+                {
+                    SelectedClassMode = CurrentClassModes.First();
+                }
+                if (CurrentClassModeStrings.Count > 0 && SelectedClassModeString == null)
+                {
+                    SelectedClassModeString = CurrentClassModeStrings.First();
+                }
+
+                OnSelectedClassStringChanged(_selectedClassString);
             }
+        }
+    }
+
+    private async Task EquipSelectedClassAsync()
+    {
+        try
+        {
+            await Task.Run(() => _inventory.EquipItem(_selectedClassString)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
         }
     }
 
@@ -62,22 +134,37 @@ public partial class AutoViewModel : BotControlViewModelBase, IDisposable
         OnPropertyChanged(nameof(PlayerClasses));
 
         CurrentClassModes = null;
+        CurrentClassModeStrings = new List<string>();
         SelectedClass = null;
         SelectedClassMode = null;
+        SelectedClassModeString = null;
+    }
+
+    private async Task LoadSelectedClassMode()
+    {
+        if (string.IsNullOrEmpty(SelectedClassModeString))
+            return;
+
+        AdvancedSkill? skill = _advancedSkills.GetClassModeSkills(_selectedClassString, SelectedClassModeString);
+        if (skill != null)
+        {
+            SelectedClassMode = skill.ClassUseMode;
+        }
     }
 
     [RelayCommand]
     private async Task StartAutoHunt()
     {
-        // Cancel any existing operation
         _autoCts?.Cancel();
         _autoCts?.Dispose();
         _autoCts = new CancellationTokenSource();
 
-        if (UseSelectedClass && _selectedClass is not null && _selectedClassMode is not null)
+        int[]? manualMapIDs = ParseManualMapIDs();
+
+        if (_selectedClassString is not null && _selectedClassMode is not null)
         {
             await Task.Factory.StartNew(
-                () => Auto.StartAutoHunt(_selectedClass, (ClassUseMode)_selectedClassMode),
+                () => Auto.StartAutoHunt(_selectedClassString, (ClassUseMode)_selectedClassMode, manualMapIDs),
                 _autoCts.Token,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
@@ -85,7 +172,7 @@ public partial class AutoViewModel : BotControlViewModelBase, IDisposable
         }
 
         await Task.Factory.StartNew(
-            () => Auto.StartAutoHunt(),
+            () => Auto.StartAutoHunt(null, ClassUseMode.Base, manualMapIDs),
             _autoCts.Token,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
@@ -94,15 +181,16 @@ public partial class AutoViewModel : BotControlViewModelBase, IDisposable
     [RelayCommand]
     private async Task StartAutoAttack()
     {
-        // Cancel any existing operation
         _autoCts?.Cancel();
         _autoCts?.Dispose();
         _autoCts = new CancellationTokenSource();
 
-        if (UseSelectedClass && _selectedClass is not null && _selectedClassMode is not null)
+        int[]? manualMapIDs = ParseManualMapIDs();
+
+        if (_selectedClassString is not null && _selectedClassMode is not null)
         {
             await Task.Factory.StartNew(
-                () => Auto.StartAutoAttack(_selectedClass, (ClassUseMode)_selectedClassMode),
+                () => Auto.StartAutoAttack(_selectedClassString, (ClassUseMode)_selectedClassMode, manualMapIDs),
                 _autoCts.Token,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
@@ -110,10 +198,24 @@ public partial class AutoViewModel : BotControlViewModelBase, IDisposable
         }
 
         await Task.Factory.StartNew(
-            () => Auto.StartAutoAttack(),
+            () => Auto.StartAutoAttack(null, ClassUseMode.Base, manualMapIDs),
             _autoCts.Token,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
+    }
+
+    private int[]? ParseManualMapIDs()
+    {
+        if (string.IsNullOrWhiteSpace(ManualMapIDs))
+            return null;
+
+        List<int> mapIds = new();
+        foreach (string part in ManualMapIDs.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (int.TryParse(part.Trim(), out int id))
+                mapIds.Add(id);
+        }
+        return mapIds.Count > 0 ? mapIds.ToArray() : null;
     }
 
     private async Task StopAutoAsync()

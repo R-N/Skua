@@ -1,18 +1,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Newtonsoft.Json;
 using Skua.Core.Interfaces;
 using Skua.Core.Models;
-using System.IO;
 
 namespace Skua.Core.Services;
 
 public class BackgroundThemeService : ObservableObject
 {
     private readonly ISettingsService _settingsService;
-    private string _themesFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Skua", "themes");
-    private string _configFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Skua", "background-config.json");
-    private string[] defaultBackgrounds = new[]
-    {
+    private string[] defaultBackgrounds = {
         "Black", "Generic2.swf", "Skyguard.swf", "Kezeroth.swf", "Mirror.swf", "DageScorn.swf", "ravenloss2.swf"
     };
 
@@ -20,30 +15,29 @@ public class BackgroundThemeService : ObservableObject
     {
         _settingsService = settingsService;
         EnsureThemesFolderExists();
-        GenerateBackgroundConfig();
     }
 
     private void EnsureThemesFolderExists()
     {
-        if (!Directory.Exists(_themesFolder))
+        if (!Directory.Exists(ClientFileSources.SkuaThemesDIR))
         {
-            Directory.CreateDirectory(_themesFolder);
+            Directory.CreateDirectory(ClientFileSources.SkuaThemesDIR);
         }
     }
 
     public List<string> GetAvailableBackgrounds()
     {
-        var backgrounds = defaultBackgrounds.ToList();
+        List<string> backgrounds = new(defaultBackgrounds);
 
-        if (Directory.Exists(_themesFolder))
+        if (Directory.Exists(ClientFileSources.SkuaThemesDIR))
         {
-            var swfFiles = Directory.GetFiles(_themesFolder, "*.swf")
-                .Select(Path.GetFileName)
-                .Where(f => f != null)
-                .Cast<string>()
-                .ToList();
-
-            backgrounds.AddRange(swfFiles);
+            string[] swfPaths = Directory.GetFiles(ClientFileSources.SkuaThemesDIR, "*.swf");
+            foreach (string path in swfPaths)
+            {
+                string? fileName = Path.GetFileName(path);
+                if (fileName != null)
+                    backgrounds.Add(fileName);
+            }
         }
 
         return backgrounds.Distinct().ToList();
@@ -51,51 +45,47 @@ public class BackgroundThemeService : ObservableObject
 
     public string CurrentBackground
     {
-        get => _settingsService.Get<string>("DefaultBackground", "Generic2.swf");
+        get
+        {
+            string sBG = _settingsService.Get<string>("sBG", "Generic2.swf");
+            string? customPath = _settingsService.Get<string?>("CustomBackgroundPath", null);
+
+            return !string.IsNullOrEmpty(customPath) ? Path.GetFileName(customPath.Replace("file:///", "").Replace("/", "\\")) : sBG;
+        }
         set
         {
-            _settingsService.Set("DefaultBackground", value);
-            GenerateBackgroundConfig();
+            UpdateBackgroundSettings(value);
             OnPropertyChanged();
         }
     }
 
+    public string sBG => _settingsService.Get<string>("sBG", "Generic2.swf");
+
+    public string? CustomBackgroundPath => _settingsService.Get<string?>("CustomBackgroundPath", null);
+
     public bool IsLocalBackgroundFile(string backgroundName)
     {
-        var localPath = Path.Combine(_themesFolder, backgroundName);
+        string localPath = Path.Combine(ClientFileSources.SkuaThemesDIR, backgroundName);
         return File.Exists(localPath);
     }
-
-    public string ThemesFolder => _themesFolder;
 
     private bool IsDefaultAQWBackground(string background)
     {
         return defaultBackgrounds.Contains(background);
     }
 
-    private void GenerateBackgroundConfig()
+    private void UpdateBackgroundSettings(string backgroundName)
     {
-        try
+        if (IsLocalBackgroundFile(backgroundName) && !IsDefaultAQWBackground(backgroundName))
         {
-            var config = new BackgroundConfig();
-            var currentBg = CurrentBackground;
-            if (IsLocalBackgroundFile(currentBg) && !IsDefaultAQWBackground(currentBg))
-            {
-                config.sBG = "hideme.swf";
-                var localPath = Path.Combine(_themesFolder, currentBg);
-                config.customBackground = $"file:///{localPath.Replace('\\', '/')}"; 
-            }
-            else
-            {
-                config.sBG = currentBg;
-                config.customBackground = null;
-            }
-
-            var json = JsonConvert.SerializeObject(config, Formatting.Indented);
-            File.WriteAllText(_configFilePath, json);
+            _settingsService.Set("sBG", "hideme.swf");
+            string localPath = Path.Combine(ClientFileSources.SkuaThemesDIR, backgroundName);
+            _settingsService.Set<string>("CustomBackgroundPath", $"file:///{localPath.Replace('\\', '/')}");
         }
-        catch (Exception)
+        else
         {
+            _settingsService.Set("sBG", backgroundName);
+            _settingsService.Set<string?>("CustomBackgroundPath", null);
         }
     }
 }

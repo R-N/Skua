@@ -1,24 +1,56 @@
-﻿using Skua.Core.Interfaces;
-using Skua.Manager.Properties;
+using Skua.Core.Interfaces;
+using Skua.Core.Models;
+using Skua.Core.Services;
 
 namespace Skua.Manager;
 
 public class SettingsService : ISettingsService
 {
+    private readonly UnifiedSettingsService _unifiedService;
+
+    public SettingsService()
+    {
+        _unifiedService = new UnifiedSettingsService();
+        _unifiedService.Initialize(AppRole.Manager);
+    }
+
     public T? Get<T>(string key)
     {
-        return (T?)Settings.Default[key];
+        return _unifiedService.Get<T>(key);
     }
 
     public T Get<T>(string key, T defaultValue)
     {
-        T value = (T)Settings.Default[key];
-        return value is null ? defaultValue : value;
+        return _unifiedService.Get<T>(key, defaultValue);
     }
 
     public void Set<T>(string key, T value)
     {
-        Settings.Default[key] = value;
-        Settings.Default.Save();
+        _unifiedService.Set(key, value);
+    }
+
+    public void Initialize(AppRole role)
+    {
+        _unifiedService.Initialize(role);
+    }
+
+    public SharedSettings GetShared()
+    {
+        return _unifiedService.GetShared();
+    }
+
+    public ClientSettings GetClient()
+    {
+        return _unifiedService.GetClient();
+    }
+
+    public ManagerSettings GetManager()
+    {
+        return _unifiedService.GetManager();
+    }
+
+    public void SetApplicationVersion()
+    {
+        _unifiedService.SetApplicationVersion();
     }
 }

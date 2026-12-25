@@ -58,8 +58,7 @@ public class PropertyGridComboBoxExtension : MarkupExtension
             if (names[i] == null)
                 continue;
 
-            ulong ul;
-            if (!ulong.TryParse(string.Format("{0}", names[i]), out ul))
+            if (!ulong.TryParse(string.Format("{0}", names[i]), out ulong ul))
                 continue;
 
             if (ul == value)
@@ -82,11 +81,10 @@ public class PropertyGridComboBoxExtension : MarkupExtension
         if (property.PropertyType != typeof(string))
             return ConversionService.ChangeType(value, property.PropertyType);
 
-        var options = PropertyGridOptionsAttribute.FromProperty(property);
-        if (options == null)
-            return ConversionService.ChangeType(value, property.PropertyType);
-
-        return EnumToObject(options, property.PropertyType, value);
+        PropertyGridOptionsAttribute options = PropertyGridOptionsAttribute.FromProperty(property);
+        return options == null
+            ? ConversionService.ChangeType(value, property.PropertyType)
+            : EnumToObject(options, property.PropertyType, value);
     }
 
     public static object EnumToObject(PropertyGridOptionsAttribute options, Type propertyType, object value)
@@ -112,16 +110,15 @@ public class PropertyGridComboBoxExtension : MarkupExtension
         if (BaseConverter.IsNullOrEmptyString(value))
             return string.Empty;
 
-        var sb = new StringBuilder();
+        StringBuilder sb = new();
         string svalue = string.Format("{0}", value);
-        ulong ul;
-        if (!ulong.TryParse(svalue, out ul))
+        if (!ulong.TryParse(svalue, out ulong ul))
         {
-            var enums = ParseEnum(svalue);
+            List<string> enums = ParseEnum(svalue);
             if (enums.Count == 0)
                 return string.Empty;
 
-            var enumValues = options.EnumValues.Select(v => string.Format("{0}", v)).ToArray();
+            string[] enumValues = options.EnumValues.Select(v => string.Format("{0}", v)).ToArray();
             foreach (string enumValue in enums)
             {
                 int index = IndexOf(enumValues, enumValue);
@@ -177,7 +174,7 @@ public class PropertyGridComboBoxExtension : MarkupExtension
 
     private static List<string> ParseEnum(string text)
     {
-        var enums = new List<string>();
+        List<string> enums = new();
         string[] split = text.Split(',', ';', '|', ' ');
         if (split.Length >= 0)
         {
@@ -220,16 +217,15 @@ public class PropertyGridComboBoxExtension : MarkupExtension
                 return Convert.ToUInt64(value);
         }
 
-        var att = PropertyGridOptionsAttribute.FromProperty(property);
+        PropertyGridOptionsAttribute att = PropertyGridOptionsAttribute.FromProperty(property);
         if (att == null || att.EnumNames == null)
             return 0;
 
         string svalue = string.Format("{0}", value);
-        ulong ul;
-        if (ulong.TryParse(svalue, out ul))
+        if (ulong.TryParse(svalue, out ulong ul))
             return ul;
 
-        var enums = ParseEnum(svalue);
+        List<string> enums = ParseEnum(svalue);
         if (enums.Count == 0)
             return 0;
 
@@ -247,16 +243,13 @@ public class PropertyGridComboBoxExtension : MarkupExtension
 
     public static int GetEnumMaxPower(PropertyGridOptionsAttribute options)
     {
-        if (options == null)
-            throw new ArgumentNullException("options");
-
-        return options.EnumMaxPower <= 0 ? 32 : options.EnumMaxPower;
+        return options == null ? throw new ArgumentNullException("options") : options.EnumMaxPower <= 0 ? 32 : options.EnumMaxPower;
     }
 
     internal static bool TryGetDefaultValue(PropertyGridOptionsAttribute options, out string value)
     {
         value = null;
-        if (options == null || !options.IsEnum && !options.IsFlagsEnum)
+        if (options == null || (!options.IsEnum && !options.IsFlagsEnum))
             return false;
 
         if (options.EnumNames != null && options.EnumNames.Length > 0)
@@ -272,13 +265,11 @@ public class PropertyGridComboBoxExtension : MarkupExtension
         if (property == null)
             throw new ArgumentNullException("property");
 
-        Type enumType;
-        bool nullable;
-        bool isEnumOrNullableEnum = PropertyGridProperty.IsEnumOrNullableEnum(property.PropertyType, out enumType, out nullable);
+        bool isEnumOrNullableEnum = PropertyGridProperty.IsEnumOrNullableEnum(property.PropertyType, out Type enumType, out bool nullable);
 
         PropertyGridItem zero = null;
-        var att = PropertyGridOptionsAttribute.FromProperty(property);
-        var items = new ObservableCollection<PropertyGridItem>();
+        PropertyGridOptionsAttribute att = PropertyGridOptionsAttribute.FromProperty(property);
+        ObservableCollection<PropertyGridItem> items = new();
         if (isEnumOrNullableEnum)
         {
             if (nullable)
@@ -301,8 +292,7 @@ public class PropertyGridComboBoxExtension : MarkupExtension
                 {
                     string name = names[i];
                     ulong nameValue = EnumToUInt64(property, values.GetValue(i));
-                    string displayName;
-                    if (!ShowEnumField(property, enumType, names[i], out displayName))
+                    if (!ShowEnumField(property, enumType, names[i], out string displayName))
                         continue;
 
                     PropertyGridItem item = CreateItem();
@@ -358,8 +348,7 @@ public class PropertyGridComboBoxExtension : MarkupExtension
             {
                 for (int i = 0; i < names.Length; i++)
                 {
-                    string displayName;
-                    if (!ShowEnumField(property, enumType, names[i], out displayName))
+                    if (!ShowEnumField(property, enumType, names[i], out string displayName))
                         continue;
 
                     PropertyGridItem item = CreateItem();
@@ -415,23 +404,17 @@ public class PropertyGridComboBoxExtension : MarkupExtension
                 }
 
                 // items value must of a compatible type with property.Value
-                Func<object, object> valueConverter = (v) =>
+                object valueConverter(object v)
                 {
                     Type propType = property.Value != null ? property.Value.GetType() : property.PropertyType;
                     if (v == null)
                     {
-                        if (!propType.IsValueType)
-                            return null;
-
-                        return Activator.CreateInstance(propType);
+                        return !propType.IsValueType ? null : Activator.CreateInstance(propType);
                     }
 
                     Type vType = v.GetType();
-                    if (propType.IsAssignableFrom(vType))
-                        return v;
-
-                    return ConversionService.ChangeType(v, propType);
-                };
+                    return propType.IsAssignableFrom(vType) ? v : ConversionService.ChangeType(v, propType);
+                }
 
                 if (att.IsFlagsEnum)
                 {
@@ -445,14 +428,7 @@ public class PropertyGridComboBoxExtension : MarkupExtension
                         item.Property = property;
                         item.Name = att.EnumNames[i];
                         item.Value = valueConverter(att.EnumValues[i]);
-                        if (manualFlags)
-                        {
-                            item.IsZero = i == 0;
-                        }
-                        else
-                        {
-                            item.IsZero = nameValue == 0;
-                        }
+                        item.IsZero = manualFlags ? i == 0 : nameValue == 0;
                         bool isChecked = true;
 
                         if (nameValue == 0)
@@ -508,8 +484,10 @@ public class PropertyGridComboBoxExtension : MarkupExtension
             }
         }
 
-        var ctx = new Dictionary<string, object>();
-        ctx["items"] = items;
+        Dictionary<string, object> ctx = new()
+        {
+            ["items"] = items
+        };
         property.OnEvent(this, ActivatorService.CreateInstance<PropertyGridEventArgs>(property, ctx));
         return items;
     }
@@ -527,11 +505,11 @@ public class PropertyGridComboBoxExtension : MarkupExtension
 
         FieldInfo fi = type.GetField(name, BindingFlags.Static | BindingFlags.Public);
         displayName = fi.Name;
-        var ba = fi.GetAttribute<BrowsableAttribute>();
+        BrowsableAttribute ba = fi.GetAttribute<BrowsableAttribute>();
         if (ba != null && !ba.Browsable)
             return false;
 
-        var da = fi.GetAttribute<DescriptionAttribute>();
+        DescriptionAttribute da = fi.GetAttribute<DescriptionAttribute>();
         if (da != null && !string.IsNullOrWhiteSpace(da.Description))
         {
             displayName = da.Description;
@@ -550,11 +528,7 @@ public class PropertyGridComboBoxExtension : MarkupExtension
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            var property = value as PropertyGridProperty;
-            if (property != null)
-                return Extension.BuildItems(property, targetType, parameter, culture);
-
-            return value;
+            return value is PropertyGridProperty property ? Extension.BuildItems(property, targetType, parameter, culture) : value;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

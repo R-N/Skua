@@ -1,603 +1,423 @@
 <#
 .SYNOPSIS
-    Automated build script for Skua project - builds x64, x86, and WiX installer
-.DESCRIPTION
-    This script automates the build process for the Skua project including:
-    - Clean previous builds
-    - Build x64 and x86 configurations
-    - Build WiX installer package
-    - Copy outputs to distribution folder
-.NOTES
-    To run this script without changing execution policy:
-    PowerShell.exe -ExecutionPolicy Bypass -File Build-Skua.ps1
-    
-    Or right-click and select "Run with PowerShell"
+    Automated build script for Skua project
 .PARAMETER Configuration
-    Build configuration (Debug or Release). Default is Release.
+    Build configuration (Debug or Release). Default: Release
 .PARAMETER Platforms
-    Array of platforms to build. Default is @("x64", "x86")
+    Platforms to build. Default: x64, x86
+.PARAMETER SkipClean
+    Skip cleaning before build
 .PARAMETER SkipInstaller
-    Skip building the WiX installer.
-.PARAMETER Clean
-    Whether to clean before building. Default is $true.
+    Skip building WiX installer
 .EXAMPLE
-    .\Build-Skua.ps1
-    Builds all platforms in Release mode with installer
-.EXAMPLE
-    .\Build-Skua.ps1 -Configuration Debug -Platforms "x64" -SkipInstaller
-    Builds only x64 in Debug mode without installer
+    .\Build-Skua.ps1 -Configuration Debug -Platforms x64 -SkipInstaller
 #>
 
 param(
-    [ValidateSet("Debug", "Release")]
-    [string]$Configuration = "Release",
-    
-    [ValidateSet("x64", "x86")]
-    [string[]]$Platforms = @("x64", "x86"),
-    
-    [bool]$Clean = $true,
-    
+    [ValidateSet("Debug", "Release")][string]$Configuration = "Release",
+    [ValidateSet("x64", "x86")][string[]]$Platforms = @("x64", "x86"),
+    [switch]$SkipClean,
     [string]$OutputPath = ".\build",
-    
-    [switch]$SkipInstaller
-    
+    [switch]$SkipInstaller,
+    [switch]$BinaryLog,
+    [switch]$Parallel
 )
 
-# Script configuration
 $ProgressPreference = "SilentlyContinue"
+$script:WixInstalled = $false
+$script:MSBuildPath = $null
 
-
-# Colors for output
-function Write-Header {
-    param([string]$Message)
+function Write-Header([string]$Message) {
     Write-Host "`n========================================" -ForegroundColor Cyan
     Write-Host $Message -ForegroundColor Cyan
     Write-Host "========================================`n" -ForegroundColor Cyan
 }
-
-function Write-Success {
-    param([string]$Message)
-    Write-Host "✓ $Message" -ForegroundColor Green
-}
-
-function Write-BuildError {
-    param([string]$Message)
-    Write-Host "✗ $Message" -ForegroundColor Red
-}
-
-function Write-Info {
-    param([string]$Message)
-    Write-Host "ℹ $Message" -ForegroundColor Yellow
-}
-
-
-# Check prerequisites
-function Test-Prerequisites {
-    Write-Header "Checking Prerequisites"
-    
-    $hasErrors = $false
-    
-    # Check for .NET SDK
-    try {
-        
-        # Check if .NET 6 is available
-        $dotnetList = dotnet --list-sdks 2>$null
-        $hasNet6 = $dotnetList | Where-Object { $_ -match "^6\." }
-        
-        if (-not $hasNet6) {
-            Write-BuildError ".NET 6 SDK not found. This project requires .NET 6. Please install .NET 6 SDK from https://dotnet.microsoft.com/download/dotnet/6.0"
-            $hasErrors = $true
-        }
-        else {
-            $net6Version = ($hasNet6 | Select-Object -First 1) -split ' ' | Select-Object -First 1
-            Write-Success ".NET 6 SDK found: $net6Version"
-        }
-    }
-    catch {
-        Write-BuildError ".NET SDK not found. Please install .NET 6 SDK from https://dotnet.microsoft.com/download/dotnet/6.0"
-        $hasErrors = $true
-    }
-    
-    # Check for MSBuild (for WiX)
-    if (-not $SkipInstaller) {
-        $msbuildPath = Get-MSBuildPath
-        if ($msbuildPath) {
-            Write-Success "MSBuild found: $msbuildPath"
-        }
-        else {
-            Write-BuildError "MSBuild not found. Please install Visual Studio or Build Tools"
-            $hasErrors = $true
-        }
-        
-        # Check for WiX v6 CLI
-        try {
-            $wixVersion = wix --version 2>$null
-            if ($LASTEXITCODE -eq 0) {
-                Write-Success "WiX CLI found: v$wixVersion"
-            }
-            else {
-                throw "WiX CLI not found"
-            }
-        }
-        catch {
-            Write-BuildError "WiX CLI v6+ not found. Please install using: dotnet tool install --global wix"
-            Write-Info "Documentation: https://wixtoolset.org/docs/tools/"
-            $hasErrors = $true
-        }
-    }
-    
-    if ($hasErrors) {
-        throw "Prerequisites check failed. Please install missing components."
-    }
-    
-    Write-Success "All prerequisites met"
-}
+function Write-Success([string]$Message) { Write-Host "[SUCCESS] $Message" -ForegroundColor Green }
+function Write-BuildError([string]$Message) { Write-Host "[ERROR] $Message" -ForegroundColor Red }
+function Write-Info([string]$Message) { Write-Host "[INFO] $Message" -ForegroundColor Yellow }
 
 function Get-MSBuildPath {
-    # Try VS 2022 first
     $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (Test-Path $vsWhere) {
         $installPath = & $vsWhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
         if ($installPath) {
             $msbuildPath = Join-Path $installPath "MSBuild\Current\Bin\MSBuild.exe"
-            if (Test-Path $msbuildPath) {
-                return $msbuildPath
-            }
+            if (Test-Path $msbuildPath) { return $msbuildPath }
         }
     }
     
-    # Try VS 2019
     $msbuildPath = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2019\*\MSBuild\Current\Bin\MSBuild.exe"
     $found = Get-ChildItem -Path $msbuildPath -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($found) {
-        return $found.FullName
-    }
+    if ($found) { return $found.FullName }
     
-    # Try standalone Build Tools
     $msbuildPath = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
-    if (Test-Path $msbuildPath) {
-        return $msbuildPath
-    }
+    if (Test-Path $msbuildPath) { return $msbuildPath }
     
     return $null
+}
+
+function Test-WixInstalled {
+    try {
+        $null = wix --version 2>$null
+        return $LASTEXITCODE -eq 0
+    }
+    catch { return $false }
+}
+
+function Test-Prerequisites {
+    Write-Header "Checking Prerequisites"
+    $hasErrors = $false
+    
+    $script:MSBuildPath = Get-MSBuildPath
+    if ($script:MSBuildPath) { Write-Success "MSBuild found: $script:MSBuildPath" }
+    else { Write-BuildError "MSBuild not found. Install Visual Studio or Build Tools"; $hasErrors = $true }
+    
+    $dotnetList = dotnet --list-sdks 2>$null
+    $hasNet10 = $dotnetList | Where-Object { $_ -match "^10\." }
+    if ($hasNet10) {
+        $net10Version = ($hasNet10 | Select-Object -First 1) -split ' ' | Select-Object -First 1
+        Write-Success ".NET 10 SDK found: $net10Version"
+    }
+    else {
+        Write-BuildError ".NET 10 SDK not found. Install from https://dotnet.microsoft.com/download/dotnet/10.0"
+        $hasErrors = $true
+    }
+    
+    $script:WixInstalled = Test-WixInstalled
+    if ($script:WixInstalled) { Write-Success "WiX CLI found: v$(wix --version 2>$null)" }
+    else { Write-BuildError "WiX CLI v6+ not found. Install: dotnet tool install --global wix"; $hasErrors = $true }
+    
+    if ($hasErrors) { throw "Prerequisites check failed. Please install missing components." }
+    Write-Success "All prerequisites met"
 }
 
 function CleanSolution {
     Write-Header "Cleaning Previous Builds"
     
-    # Clean output directories
-    $dirsToClean = @("bin", "obj", "build", "dist", "publish")
-    foreach ($dir in $dirsToClean) {
-        if (Test-Path $dir) {
-            Write-Info "Removing $dir..."
-            Remove-Item -Path $dir -Recurse -Force -ErrorAction SilentlyContinue
-        }
+    @("bin", "obj", "build", "dist", "publish") | Where-Object { Test-Path $_ } | ForEach-Object {
+        Write-Info "Removing $_..."
+        Remove-Item -Path $_ -Recurse -Force -ErrorAction SilentlyContinue
     }
     
-    # Clean each project
     Get-ChildItem -Path . -Directory | ForEach-Object {
-        $projectDir = $_.FullName
-        foreach ($dir in @("bin", "obj")) {
-            $targetDir = Join-Path $projectDir $dir
+        $projName = $_.Name
+        $projPath = $_.FullName
+        @("bin", "obj") | ForEach-Object {
+            $targetDir = Join-Path $projPath $_
             if (Test-Path $targetDir) {
-                Write-Info "Cleaning $($_.Name)\$dir..."
+                Write-Info "Cleaning $projName\$_..."
                 Remove-Item -Path $targetDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }
-    
     Write-Success "Clean completed"
 }
 
-function Build-Platform {
-    param(
-        [string]$Platform,
-        [string]$Config
-    )
-    
+function Restore-Projects {
+    Write-Info "Restoring full solution..."
+    $result = dotnet restore Skua.sln --verbosity minimal 2>&1
+    if ($LASTEXITCODE -ne 0) { Write-BuildError "Restore failed"; Write-Host $result -ForegroundColor Red; throw "Restore failed" }
+}
+
+function Build-SourceGenerators([string]$Config) {
+    Write-Info "Building source generators (AnyCPU)..."
+    $generatorProj = ".\Skua.Core.Generators\Skua.Core.Generators.csproj"
+    $result = & dotnet build $generatorProj --configuration $Config -p:Platform=AnyCPU --verbosity minimal 2>&1
+    if ($LASTEXITCODE -ne 0) { Write-BuildError "Generator build failed"; Write-Host $result -ForegroundColor Red; throw "Generator build failed" }
+    Write-Success "Source generators built successfully"
+}
+
+function Build-Platform([string]$Platform, [string]$Config, [bool]$EnableBinLog = $false) {
     Write-Header "Building $Platform - $Config"
-    
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     
     try {
-        # Restore NuGet packages
-        Write-Info "Restoring NuGet packages..."
-        # Check if WiX CLI is installed
-        $wixInstalled = $false
-        try {
-            $null = wix --version 2>$null
-            if ($LASTEXITCODE -eq 0) {
-                $wixInstalled = $true
-            }
-        }
-        catch {
-            $wixInstalled = $false
-        }
+        Restore-Projects
+        Build-SourceGenerators -Config $Config
         
-        if (-not $wixInstalled -and (Test-Path "Skua.Installer\Skua.Installer.wixproj")) {
-            Write-Info "WiX CLI not installed - restoring C# projects only..."
-            # Restore each C# project individually to skip WiX project
-            # Skua.App.Linux needs a newer SDK and isn't part of the Windows build
-            $projects = Get-ChildItem -Path . -Filter "*.csproj" -Recurse -Exclude "Skua.App.Linux.csproj"
-            foreach ($project in $projects) {
-                $result = dotnet restore $project.FullName --verbosity minimal 2>&1
-                if ($LASTEXITCODE -ne 0) {
-                    Write-BuildError "Failed to restore $($project.Name)"
-                    Write-Host $result -ForegroundColor Red
-                    throw "Restore failed"
-                }
-            }
-        }
-        else {
-            # Restore entire solution if WiX is installed
-            Write-Info "Restoring full solution..."
-            $result = dotnet restore Skua.sln --verbosity minimal 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                # If solution restore fails, try restoring projects only
-                Write-Info "Solution restore failed, trying project-by-project restore..."
-                $projects = Get-ChildItem -Path . -Filter "*.csproj" -Recurse -Exclude "Skua.App.Linux.csproj"
-                foreach ($project in $projects) {
-                    $result = dotnet restore $project.FullName --verbosity minimal 2>&1
-                    if ($LASTEXITCODE -ne 0) {
-                        Write-BuildError "Failed to restore $($project.Name)"
-                        Write-Host $result -ForegroundColor Red
-                        throw "Restore failed"
-                    }
-                }
-            }
-        }
+        Write-Info "Building Skua.sln..."
+        $buildArgs = @("build", "Skua.sln", "--configuration", $Config, "-p:Platform=$Platform", "--no-restore", "--verbosity", "minimal", "-p:WarningLevel=0", "/p:BuildInParallel=true")
+        if ($EnableBinLog) { $buildArgs += "/bl:build-$Platform-$Config.binlog" }
         
-        # Build the solution for the specified platform
-        Write-Info "Building solution..."
-        
-        # If WiX CLI is not installed, build main projects directly
-        if (-not $wixInstalled -and (Test-Path "Skua.Installer\Skua.Installer.wixproj")) {
-            Write-Info "Building C# projects directly (WiX CLI not installed)..."
-            # Build main projects directly
-            $mainProjects = @(
-                "Skua.App.WPF\Skua.App.WPF.csproj",
-                "Skua.Manager\Skua.Manager.csproj"
-            )
-            
-            foreach ($proj in $mainProjects) {
-                if (Test-Path $proj) {
-                    Write-Info "Building $proj..."
-                    $projBuildArgs = @(
-                        "build",
-                        $proj,
-                        "--configuration", $Config,
-                        "-p:Platform=$Platform",
-                        "--no-restore",
-                        "--verbosity", "minimal",
-                        "-p:WarningLevel=0"
-                    )
-                    
-                    if ($Platform -eq "x86") {
-                        $projBuildArgs += "-p:PlatformTarget=x86"
-                    }
-                    
-                    $result = & dotnet $projBuildArgs 2>&1
-                    if ($LASTEXITCODE -ne 0) {
-                        Write-BuildError "Failed to build $proj"
-                        Write-Host $result -ForegroundColor Red
-                        throw "Build failed"
-                    }
-                }
-            }
-        }
-        else {
-            # Build entire solution if WiX CLI is installed
-            $buildArgs = @(
-                "build",
-                "Skua.sln",
-                "--configuration", $Config,
-                "-p:Platform=$Platform",
-                "-p:Platforms=$Platform",
-                "--no-restore",
-                "--verbosity", "minimal",
-                "-p:WarningLevel=0"  # Suppress warnings for cleaner output
-            )
-            
-            # Special handling for x86
-            if ($Platform -eq "x86") {
-                $buildArgs += "-p:PlatformTarget=x86"
-            }
-            
-            $result = & dotnet $buildArgs 2>&1
-            
-            if ($LASTEXITCODE -ne 0) {
-                Write-BuildError "Build failed for $Platform"
-                Write-Host $result -ForegroundColor Red
-                throw "Build failed"
-            }
-        }
-        
+        $result = & dotnet $buildArgs 2>&1
+        if ($LASTEXITCODE -ne 0) { Write-BuildError "Build failed"; Write-Host $result -ForegroundColor Red; throw "Build failed" }
         
         $stopwatch.Stop()
-        Write-Success "Build completed for $Platform in $($stopwatch.Elapsed.TotalSeconds.ToString('F2')) seconds"
-        
-        # Copy outputs to distribution folder
-        Copy-BuildOutputs -Platform $Platform -Config $Config
+        Write-Success "Build completed for $Platform in $($stopwatch.Elapsed.TotalSeconds.ToString('F2'))s"
     }
     catch {
         $stopwatch.Stop()
-        Write-BuildError "Build failed after $($stopwatch.Elapsed.TotalSeconds.ToString('F2')) seconds"
-        throw $_
+        Write-BuildError "Build failed after $($stopwatch.Elapsed.TotalSeconds.ToString('F2'))s"
+        throw
     }
 }
 
-function Copy-BuildOutputs {
-    param(
-        [string]$Platform,
-        [string]$Config
-    )
-    
-    Write-Info "Copying build outputs..."
-    
-    $outputDir = Join-Path $OutputPath "$Config\$Platform"
-    if (-not (Test-Path $outputDir)) {
-        New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
-    }
-    
-    # Main application outputs
-    $mainProjects = @(
-        "Skua.App.WPF",
-        "Skua.Manager"
-    )
-    
-    foreach ($project in $mainProjects) {
-        $sourceDir = Join-Path "." "$project\bin\$Platform\$Config\net6.0-windows"
-        if (-not (Test-Path $sourceDir)) {
-            $sourceDir = Join-Path "." "$project\bin\$Config\net6.0-windows"
-        }
-        
-        if (Test-Path $sourceDir) {
-            $destDir = Join-Path $outputDir $project
-            Write-Info "Copying $project to $destDir..."
-            
-            if (Test-Path $destDir) {
-                Remove-Item -Path $destDir -Recurse -Force
-            }
-            
-            Copy-Item -Path $sourceDir -Destination $destDir -Recurse -Force
-            Write-Success "Copied $project"
-        }
-        else {
-            Write-Info "Skipping $project (not built for this platform)"
-        }
-    }
-}
 
-function Build-Installer {
-    param(
-        [string]$Platform
-    )
-    
-    if ($SkipInstaller) {
-        Write-Info "Skipping installer build"
-        return
-    }
+function Build-Installer([string]$Platform) {
+    if ($SkipInstaller) { Write-Info "Skipping installer build"; return }
+    if (-not $script:MSBuildPath) { Write-BuildError "MSBuild not found, skipping installer"; return }
     
     Write-Header "Building WiX Installer for $Platform"
-    
-    $msbuildPath = Get-MSBuildPath
-    if (-not $msbuildPath) {
-        Write-BuildError "MSBuild not found, skipping installer"
-        return
-    }
+    $installerProject = ".\Skua.Installer\Skua.Installer.wixproj"
+    if (-not (Test-Path $installerProject)) { Write-BuildError "Installer project not found"; return }
     
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    
     try {
-        $installerProject = ".\Skua.Installer\Skua.Installer.wixproj"
-        
-        if (-not (Test-Path $installerProject)) {
-            Write-BuildError "Installer project not found: $installerProject"
-            return
-        }
-        
         Write-Info "Building installer..."
+        $result = & $script:MSBuildPath $installerProject "/p:Configuration=$Configuration" "/p:Platform=$Platform" "/t:Rebuild" "/verbosity:minimal" "/nologo" 2>&1
+        if ($LASTEXITCODE -ne 0) { Write-BuildError "Installer build failed"; Write-Host $result -ForegroundColor Red; throw "Installer build failed" }
         
-        $msbuildArgs = @(
-            $installerProject,
-            "/p:Configuration=$Configuration",
-            "/p:Platform=$Platform",
-            "/t:Rebuild",
-            "/verbosity:minimal",
-            "/nologo"
-        )
-        
-        $result = & $msbuildPath $msbuildArgs 2>&1
-        
-        if ($LASTEXITCODE -ne 0) {
-            Write-BuildError "Installer build failed"
-            Write-Host $result -ForegroundColor Red
-            throw "Installer build failed"
-        }
-        
-        # Copy installer to distribution folder
-        $installerOutput = ".\Skua.Installer\bin\$Platform\$Configuration\*.msi"
-        $installers = Get-ChildItem -Path $installerOutput -ErrorAction SilentlyContinue
-        
+        $installers = Get-ChildItem -Path ".\Skua.Installer\bin\$Platform\$Configuration\*.msi" -ErrorAction SilentlyContinue
         if ($installers) {
             $installerDest = Join-Path $OutputPath "Installers"
-            if (-not (Test-Path $installerDest)) {
-                New-Item -ItemType Directory -Path $installerDest -Force | Out-Null
-            }
-            
-            foreach ($installer in $installers) {
-                $destName = "Skua_${Configuration}_${Platform}_$($installer.Name)"
-                $destPath = Join-Path $installerDest $destName
-                Copy-Item -Path $installer.FullName -Destination $destPath -Force
+            if (-not (Test-Path $installerDest)) { New-Item -ItemType Directory -Path $installerDest -Force | Out-Null }
+            $installers | ForEach-Object {
+                $destName = "Skua_${Configuration}_${Platform}_$($_.Name)"
+                Copy-Item -Path $_.FullName -Destination (Join-Path $installerDest $destName) -Force
                 Write-Success "Installer created: $destName"
             }
         }
-        
         $stopwatch.Stop()
-        Write-Success "Installer build completed in $($stopwatch.Elapsed.TotalSeconds.ToString('F2')) seconds"
+        Write-Success "Installer build completed in $($stopwatch.Elapsed.TotalSeconds.ToString('F2'))s"
     }
     catch {
         $stopwatch.Stop()
-        Write-BuildError "Installer build failed after $($stopwatch.Elapsed.TotalSeconds.ToString('F2')) seconds"
-        # Don't rethrow - installer is optional
+        Write-BuildError "Installer build failed after $($stopwatch.Elapsed.TotalSeconds.ToString('F2'))s"
         Write-Info "Continuing without installer..."
     }
 }
 
-function Show-Summary {
-    param(
-        [TimeSpan]$TotalTime,
-        [bool]$Success
-    )
-    
+function Build-AS3 {
+    Write-Header "Building Skua AS3"
+
+    $as3Directory = Join-Path $PSScriptRoot "Skua.AS3"
+    $compilerScript = Join-Path $as3Directory "compile-as3.ps1"
+    $outputFile = Join-Path $as3Directory "skua\bin\skua.swf"
+
+    $mxmlc = Get-Command mxmlc -ErrorAction SilentlyContinue
+
+    if (-not $mxmlc) {
+        $compilerPath = $null
+
+        # First try the standard FLEX_HOME environment variable.
+        if (![string]::IsNullOrWhiteSpace($env:FLEX_HOME)) {
+            $candidate = Join-Path $env:FLEX_HOME "bin\mxmlc.bat"
+
+            if (Test-Path -LiteralPath $candidate) {
+                $compilerPath = $candidate
+            }
+        }
+
+        # Then look for a Moonshine-installed Flex SDK.
+        if (-not $compilerPath) {
+            $moonshineRoot = "C:\MoonshineSDKs\Flex_SDK"
+
+            if (Test-Path -LiteralPath $moonshineRoot) {
+                $moonshineSdk = Get-ChildItem -LiteralPath $moonshineRoot -Directory |
+                    Sort-Object Name -Descending |
+                    Where-Object {
+                        Test-Path -LiteralPath(
+                            Join-Path $_.FullName "bin\mxmlc.bat"
+                        )
+                    } |
+                    Select-Object -First 1
+
+                if ($moonshineSdk) {
+                    $env:FLEX_HOME = $moonshineSdk.FullName
+                    $compilerPath = Join-Path $env:FLEX_HOME "bin\mxmlc.bat"
+                }
+            }
+        }
+
+        if ($compilerPath) {
+            $compilerDirectory = Split-Path $compilerPath -Parent
+            $env:PATH = "$compilerDirectory;$env:PATH"
+            $mxmlc = Get-Command mxmlc -ErrorAction SilentlyContinue
+        }
+    }
+
+    if (-not $mxmlc) {
+        throw "No ActionScript compiler was found. Install a Flex SDK or configure FLEX_HOME."
+    }
+
+    Write-Info "Using ActionScript compiler: $($mxmlc.Source)"
+
+    # Only remove the old output after confirming that a compiler exists.
+    if (Test-Path -LiteralPath $outputFile) {
+        Remove-Item -LiteralPath $outputFile -Force
+    }
+
+    Push-Location $as3Directory
+
+    try {
+        $result = & pwsh -NoProfile -ExecutionPolicy Bypass `
+            -File $compilerScript 2>&1
+
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+    }
+
+    if ($exitCode -ne 0 -or !(Test-Path -LiteralPath $outputFile)) {
+        Write-Host $result -ForegroundColor Red
+        throw "AS3 compilation failed. Refusing to package a stale or missing skua.swf."
+    }
+
+    $swf = Get-Item -LiteralPath $outputFile
+    Write-Success "AS3 compiled successfully: $($swf.Length) bytes"
+}
+
+function Show-Summary([TimeSpan]$TotalTime, [bool]$Success) {
     Write-Header "Build Summary"
-    
-    if ($Success) {
-        Write-Success "Build completed successfully!"
-    }
-    else {
-        Write-BuildError "Build completed with errors"
-    }
-    
-    Write-Info "Configuration: $Configuration"
-    Write-Info "Platforms: $($Platforms -join ', ')"
-    Write-Info "Installer: $(if (-not $SkipInstaller) { 'Yes' } else { 'No' })"
-    Write-Info "Total time: $($TotalTime.TotalSeconds.ToString('F2')) seconds"
+    if ($Success) { Write-Success "Build completed successfully!" } else { Write-BuildError "Build completed with errors" }
+    Write-Info "Configuration: $Configuration | Platforms: $($Platforms -join ', ') | Installer: $(if ($SkipInstaller) { 'No' } else { 'Yes' })"
+    Write-Info "Total time: $($TotalTime.TotalSeconds.ToString('F2'))s"
     
     if ($Success -and (Test-Path $OutputPath)) {
-        Write-Info "`nOutput location: $(Resolve-Path $OutputPath)"
-        
-        # List created files
-        Write-Info "`nCreated artifacts:"
-        Get-ChildItem -Path $OutputPath -Recurse -File | 
-            Where-Object { $_.Extension -in @('.exe', '.msi') } |
-            ForEach-Object {
-                $relativePath = $_.FullName.Replace((Resolve-Path $OutputPath).Path, '').TrimStart('\')
-                Write-Host "  • $relativePath" -ForegroundColor Gray
-            }
+        Write-Host "`nOutput: $(Resolve-Path $OutputPath)" -ForegroundColor Yellow
+        Get-ChildItem -Path $OutputPath -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.msi') } | ForEach-Object {
+            Write-Host "  • $($_.FullName.Replace((Resolve-Path $OutputPath).Path, '').TrimStart('\'))" -ForegroundColor Gray
+        }
     }
 }
 
-# Main execution
+function Wait-ForKeyPress([int]$ExitCode = 0) {
+    Write-Host "`n========================================" -ForegroundColor DarkGray
+    Write-Host $(if ($ExitCode -eq 0) { "Press any key to exit..." } else { "Build failed. Press any key to exit..." }) -ForegroundColor $(if ($ExitCode -eq 0) { "Green" } else { "Red" })
+    Write-Host "========================================" -ForegroundColor DarkGray
+    try { $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyUp") } catch { /* ignored */ }
+    exit $ExitCode
+}
+
 function Main {
     $totalStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $success = $false
     $exitCode = 0
-    
-    # SkipInstaller is now handled directly in the logic
-    
-    # Set error action preference here to ensure functions are loaded first
     $ErrorActionPreference = "Stop"
     
+    $dotnetPath = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+    if ($dotnetPath) {
+        $dotnetDir = Split-Path $dotnetPath -Parent
+        $env:PATH = "$dotnetDir;$env:PATH"
+    }
+    
     try {
-        # Test if functions are available
-        if (-not (Get-Command Write-Header -ErrorAction SilentlyContinue)) {
-            Write-Host "✗ Critical Error: Script functions not loaded properly. Please run the script directly." -ForegroundColor Red
-            exit 1
-        }
-        
         Write-Header "Skua Build Automation"
-        Write-Info "Starting build process..."
-        
-        # Check prerequisites
         Test-Prerequisites
+        if (-not $SkipClean) { CleanSolution }
+		
+		Build-AS3
         
-        
-        # Clean if requested
-        if ($Clean) {
-            CleanSolution
+        # Warn if using -Parallel with single platform
+        if ($Parallel -and $Platforms.Count -eq 1) {
+            Write-Info "Note: -Parallel flag is only beneficial when building multiple platforms."
+            Write-Info "Building single platform ($($Platforms[0])) sequentially..."
         }
         
-        # Build each platform
-        foreach ($platform in $Platforms) {
-            Build-Platform -Platform $platform -Config $Configuration
+        if ($Parallel -and $Platforms.Count -gt 1) {
+            Write-Info "Building platforms in parallel..."
             
-            # Build installer for this platform
+            # Restore and build generators once before parallel builds
+            Restore-Projects
+            Build-SourceGenerators -Config $Configuration
+            
+            $jobs = @()
+            foreach ($platform in $Platforms) {
+                $job = Start-Job -ScriptBlock {
+                    param($platform, $config, $enableBinLog)
+                    
+                    $buildArgs = @("build", "Skua.sln", "--configuration", $config, "-p:Platform=$platform", "--no-restore", "--verbosity", "minimal", "-p:WarningLevel=0", "/p:BuildInParallel=true")
+                    if ($enableBinLog) { $buildArgs += "/bl:build-$platform-$config.binlog" }
+                    
+                    $result = & dotnet $buildArgs 2>&1
+                    if ($LASTEXITCODE -ne 0) {
+                        return @{ Success = $false; Platform = $platform; Output = $result }
+                    }
+                    return @{ Success = $true; Platform = $platform; Output = $result }
+                } -ArgumentList $platform, $Configuration, $BinaryLog
+                $jobs += $job
+            }
+            
+            Write-Info "Waiting for parallel builds to complete..."
+            $allSuccess = $true
+            $jobs | Wait-Job | ForEach-Object {
+                $result = Receive-Job -Job $_
+                if (-not $result.Success) {
+                    Write-BuildError "Build failed for $($result.Platform)"
+                    Write-Host $result.Output -ForegroundColor Red
+                    $allSuccess = $false
+                }
+                else {
+                    Write-Success "Build completed for $($result.Platform)"
+                }
+                Remove-Job -Job $_
+            }
+            
+            if (-not $allSuccess) {
+                throw "One or more platform builds failed"
+            }
+            
+            # Build installers in parallel
             if (-not $SkipInstaller) {
-                Build-Installer -Platform $platform
+                Write-Info "Building installers in parallel..."
+                $installerJobs = @()
+                foreach ($platform in $Platforms) {
+                    $job = Start-Job -ScriptBlock {
+                        param($msbuildPath, $installerProject, $config, $platform)
+                        
+                        $result = & $msbuildPath $installerProject "/p:Configuration=$config" "/p:Platform=$platform" "/t:Rebuild" "/verbosity:minimal" "/nologo" 2>&1
+                        if ($LASTEXITCODE -ne 0) {
+                            return @{ Success = $false; Platform = $platform; Output = $result }
+                        }
+                        return @{ Success = $true; Platform = $platform; Output = $result }
+                    } -ArgumentList $script:MSBuildPath, ".\Skua.Installer\Skua.Installer.wixproj", $Configuration, $platform
+                    $installerJobs += $job
+                }
+                
+                Write-Info "Waiting for installer builds to complete..."
+                $installerJobs | Wait-Job | ForEach-Object {
+                    $result = Receive-Job -Job $_
+                    if (-not $result.Success) {
+                        Write-BuildError "Installer build failed for $($result.Platform)"
+                        Write-Host $result.Output -ForegroundColor Red
+                    }
+                    else {
+                        Write-Success "Installer completed for $($result.Platform)"
+                        
+                        # Copy installer to Installers folder
+                        $installers = Get-ChildItem -Path ".\Skua.Installer\bin\$($result.Platform)\$Configuration\*.msi" -ErrorAction SilentlyContinue
+                        if ($installers) {
+                            $installerDest = Join-Path $OutputPath "Installers"
+                            if (-not (Test-Path $installerDest)) { New-Item -ItemType Directory -Path $installerDest -Force | Out-Null }
+                            $installers | ForEach-Object {
+                                $destName = "Skua_${Configuration}_$($result.Platform)_$($_.Name)"
+                                Copy-Item -Path $_.FullName -Destination (Join-Path $installerDest $destName) -Force
+                                Write-Success "Installer created: $destName"
+                            }
+                        }
+                    }
+                    Remove-Job -Job $_
+                }
             }
         }
-        
+        else {
+            foreach ($platform in $Platforms) {
+                Build-Platform -Platform $platform -Config $Configuration -EnableBinLog $BinaryLog
+                if (-not $SkipInstaller) { Build-Installer -Platform $platform }
+            }
+        }
         $success = $true
     }
     catch {
-        # Check if function exists before calling it
-        if (Get-Command Write-BuildError -ErrorAction SilentlyContinue) {
-            Write-BuildError "Build failed: $_"
-        }
-        else {
-            Write-Host "✗ Build failed: $_" -ForegroundColor Red
-        }
+        Write-BuildError "Build failed: $_"
         $exitCode = 1
-        $success = $false
     }
     finally {
         $totalStopwatch.Stop()
         Show-Summary -TotalTime $totalStopwatch.Elapsed -Success $success
-        
-        # Keep window open after execution
         Wait-ForKeyPress -ExitCode $exitCode
     }
 }
 
-function Wait-ForKeyPress {
-    param(
-        [int]$ExitCode = 0
-    )
-    
-    Write-Host "`n========================================" -ForegroundColor DarkGray
-    if ($ExitCode -eq 0) {
-        Write-Host "Press any key to exit..." -ForegroundColor Green
-    }
-    else {
-        Write-Host "Build failed. Press any key to exit..." -ForegroundColor Red
-    }
-    Write-Host "========================================" -ForegroundColor DarkGray
-    
-    # Check if running in an interactive session
-    if ($Host.UI.RawUI.KeyAvailable -or [Environment]::UserInteractive) {
-        $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
-    }
-    
-    exit $ExitCode
-}
-
-# Check if the script is being run with -Help parameter
-if ($PSBoundParameters.ContainsKey('Help')) {
-    Write-Host @"
-`nSkua Build Script
-=================
-
-Usage: Build-Skua.ps1 [options]
-
-Parameters:
-  -Configuration <String>   Build configuration (Debug or Release). Default: Release
-  -Platforms <String[]>     Platforms to build. Default: @("x64", "x86")
-  -SkipInstaller            Skip building WiX installer. Default: `$false
-  -Clean <Boolean>          Whether to clean before building. Default: `$true
-  -OutputPath <String>      Output directory path. Default: .\build
-
-Examples:
-  .\Build-Skua.ps1
-      Builds all platforms in Release mode with installer
-  
-  .\Build-Skua.ps1 -Configuration Debug
-      Builds all platforms in Debug mode with installer
-  
-  .\Build-Skua.ps1 -Platforms @("x64") -SkipInstaller
-      Builds only x64 without installer
-  
-  .\Build-Skua.ps1 -Clean `$false
-      Builds without cleaning previous builds
-
-To run this script directly (double-click or from Explorer):
-  1. Right-click the script and select "Run with PowerShell"
-  2. Or create a shortcut with:
-     Target: powershell.exe -ExecutionPolicy Bypass -File "Build-Skua.ps1"
-
-"@
-    exit 0
-}
-
-# Run the build
 Main

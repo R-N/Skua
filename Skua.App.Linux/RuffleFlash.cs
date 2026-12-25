@@ -165,18 +165,13 @@ public sealed class RuffleFlash : IFlashUtil
         CancellationToken scriptToken = default;
         if (Thread.CurrentThread.Name == "Script Thread")
         {
-            scriptToken = _manager.Value.ScriptCTS?.Token ?? default;
+            scriptToken = _manager.Value.ScriptCts?.Token ?? default;
             scriptToken.ThrowIfCancellationRequested();
         }
 
         // Skua polls the game all the time, so not having a page yet isn't worth an error each time.
         if (_outgoing is not Channel<byte[]> outgoing)
             return null;
-
-        // With auto correct, skua.swf stores world.areaUsers in an Array. The game made it a Vector,
-        // so that throws and the player never moves.
-        if (function == "jumpCorrectRoom" && args.Length > 2)
-            args[2] = false;
 
         int id = Interlocked.Increment(ref _lastId);
         try

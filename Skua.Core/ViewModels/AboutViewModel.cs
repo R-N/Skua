@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Input;
+using Skua.Core.Utils;
 using System.Diagnostics;
 
 namespace Skua.Core.ViewModels;
@@ -13,26 +14,47 @@ public class AboutViewModel : BotControlViewModelBase
 
         Task.Run(async () => await GetAboutContent());
 
-        NavigateCommand = new RelayCommand<string>(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
+        NavigateCommand = new RelayCommand<string>(NavigateToUrl);
     }
 
     public string MarkdownDoc
     {
-        get { return _markDownContent; }
-        set { SetProperty(ref _markDownContent, value); }
+        get => _markDownContent; set => SetProperty(ref _markDownContent, value);
     }
 
     public IRelayCommand NavigateCommand { get; }
 
+    private void NavigateToUrl(string? url)
+    {
+        if (string.IsNullOrEmpty(url))
+            return;
+
+        try
+        {
+            if (url.StartsWith("./"))
+            {
+                Process.Start(new ProcessStartInfo($"https://github.com/auqw/Skua/blob/master/{url.Substring(2)}") { UseShellExecute = true });
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+        }
+        catch
+        {
+            /* ignored */
+        }
+    }
+
     private async Task GetAboutContent()
     {
-        using (var client = new HttpClient())
+        try
         {
-            var response = await client.GetAsync("https://raw.githubusercontent.com/BrenoHenrike/Skua/refs/heads/master/readme.md");
-            if (!response.IsSuccessStatusCode)
-                MarkdownDoc = "### No content found. Please check your internet connection.";
-
-            MarkdownDoc = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            MarkdownDoc = await ValidatedHttpExtensions.GetStringAsync(HttpClients.GitHubRaw, "auqw/Skua/refs/heads/master/readme.md").ConfigureAwait(false);
+        }
+        catch
+        {
+            MarkdownDoc = "### No content found. Please check your internet connection.";
         }
     }
 }

@@ -48,10 +48,9 @@ public class PropertyGridOptionsAttribute : Attribute
                     return dt;
             }
 
-            var fe = container as FrameworkElement;
-            if (fe != null)
+            if (container is FrameworkElement fe)
             {
-                var dt = (DataTemplate)fe.TryFindResource(att.EditorDataTemplateResourceKey);
+                DataTemplate dt = (DataTemplate)fe.TryFindResource(att.EditorDataTemplateResourceKey);
                 if (dt != null)
                     return dt;
             }
@@ -64,15 +63,14 @@ public class PropertyGridOptionsAttribute : Attribute
             object editor = Activator.CreateInstance(att.EditorType);
             if (att.EditorDataTemplateSelectorPropertyPath != null)
             {
-                var dts = (DataTemplateSelector)DataBindingEvaluator.GetPropertyValue(editor, att.EditorDataTemplateSelectorPropertyPath);
-                return dts != null ? dts.SelectTemplate(item, container) : null;
+                DataTemplateSelector dts = (DataTemplateSelector)DataBindingEvaluator.GetPropertyValue(editor, att.EditorDataTemplateSelectorPropertyPath);
+                return dts?.SelectTemplate(item, container);
             }
 
             if (att.EditorDataTemplatePropertyPath != null)
                 return (DataTemplate)DataBindingEvaluator.GetPropertyValue(editor, att.EditorDataTemplatePropertyPath);
 
-            var cc = editor as ContentControl;
-            if (cc != null)
+            if (editor is ContentControl cc)
             {
                 if (cc.ContentTemplateSelector != null)
                 {
@@ -84,8 +82,7 @@ public class PropertyGridOptionsAttribute : Attribute
                 return cc.ContentTemplate;
             }
 
-            var cp = editor as ContentPresenter;
-            if (cp != null)
+            if (editor is ContentPresenter cp)
             {
                 if (cp.ContentTemplateSelector != null)
                 {

@@ -34,24 +34,23 @@ public partial class AboutView : UserControl
 
     private void SubscribeToAllHyperlinks(FlowDocument flowDocument)
     {
-        var hyperlinks = GetVisuals(flowDocument).OfType<Hyperlink>();
-        foreach (var link in hyperlinks)
+        foreach (Hyperlink link in GetVisuals(flowDocument).OfType<Hyperlink>())
             link.Command = ((AboutViewModel)DataContext).NavigateCommand;
     }
 
     private IEnumerable<DependencyObject> GetVisuals(DependencyObject root)
     {
-        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        foreach (DependencyObject child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
         {
             yield return child;
-            foreach (var descendants in GetVisuals(child))
+            foreach (DependencyObject descendants in GetVisuals(child))
                 yield return descendants;
         }
     }
 
     private void link_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
     {
-        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri));
+        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         e.Handled = true;
     }
 }

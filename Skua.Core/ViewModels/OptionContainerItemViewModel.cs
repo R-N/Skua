@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Skua.Core.Interfaces;
 using Skua.Core.Options;
 
@@ -11,14 +11,17 @@ public partial class OptionContainerItemViewModel : ObservableObject
         Container = container;
         Option = option;
         Type = option.Type;
+        Category = option.Category;
         if (Type.IsEnum)
         {
-            EnumValues = Enum.GetNames(Type).Select(s => s.Replace('_', ' ')).ToList();
+            string[] enumNames = Enum.GetNames(Type);
+            EnumValues = new List<string>(enumNames.Length);
+            foreach (string name in enumNames)
+                EnumValues.Add(name.Replace('_', ' '));
             SelectedValue = GetValue().ToString()!.Replace('_', ' ');
             return;
         }
         _value = GetValue();
-        Category = option.Category;
     }
 
     [ObservableProperty]
@@ -43,3 +46,4 @@ public partial class OptionContainerItemViewModel : ObservableObject
         return value;
     }
 }
+

@@ -1,4 +1,3 @@
-using Newtonsoft.Json;
 using Skua.Core.Flash;
 using Skua.Core.Interfaces;
 using Skua.Core.Models.Monsters;
@@ -41,23 +40,5 @@ public partial class ScriptMonster : IScriptMonster
         foreach (string cell in Map.Cells)
             monsters[cell] = ((IScriptMonster)this).GetMonstersByCell(cell);
         return monsters;
-    }
-
-    public Dictionary<string, int> GetAuraSummary()
-    {
-        var auraSummary = new Dictionary<string, int>();
-
-        foreach (var monster in MapMonsters.Where(m => m.Auras?.Any() == true))
-        {
-            foreach (var aura in monster.Auras!)
-            {
-                if (auraSummary.ContainsKey(aura.Name))
-                    auraSummary[aura.Name]++;
-                else
-                    auraSummary[aura.Name] = 1;
-            }
-        }
-
-        return auraSummary;
     }
 }

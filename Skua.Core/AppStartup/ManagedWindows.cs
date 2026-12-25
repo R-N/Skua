@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Skua.Core.Interfaces;
 using Skua.Core.ViewModels;
-using Skua.Core.ViewModels.Manager;
 
 namespace Skua.Core.AppStartup;
 
@@ -25,6 +24,7 @@ public class ManagedWindows
         windowService.RegisterManagedWindow("Notify Drop", s.GetRequiredService<NotifyDropViewModel>());
         windowService.RegisterManagedWindow("Fast Travel", s.GetRequiredService<FastTravelViewModel>());
         windowService.RegisterManagedWindow("Current Drops", s.GetRequiredService<CurrentDropsViewModel>());
+        windowService.RegisterManagedWindow("Junk Items", s.GetRequiredService<JunkItemsViewModel>());
 
         windowService.RegisterManagedWindow("Loader", s.GetRequiredService<LoaderViewModel>());
         windowService.RegisterManagedWindow("Grabber", s.GetRequiredService<GrabberViewModel>());
@@ -46,7 +46,7 @@ public class ManagedWindows
     {
         IWindowService windowService = s.GetRequiredService<IWindowService>();
 
-        windowService.RegisterManagedWindow("Script Repo Manager", s.GetRequiredService<ScriptRepoManagerViewModel>());
+        windowService.RegisterManagedWindow("Script Repo", s.GetRequiredService<ScriptRepoViewModel>());
         windowService.RegisterManagedWindow("Application Themes", s.GetRequiredService<ApplicationThemesViewModel>());
     }
 }

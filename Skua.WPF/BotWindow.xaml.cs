@@ -1,5 +1,9 @@
-﻿using Skua.Core.ViewModels;
+using CommunityToolkit.Mvvm.Messaging;
+using Skua.Core.ViewModels;
+using System;
 using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
 
 namespace Skua.WPF;
@@ -15,12 +19,13 @@ public partial class BotWindow : CustomWindow
     {
         InitializeComponent();
         Loaded += BotWindow_Loaded;
+        Closed += BotWindow_Closed;
     }
 
-    private void BotWindow_Loaded(object sender, System.Windows.RoutedEventArgs e)
+    private void BotWindow_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= BotWindow_Loaded;
-        var cvs = FindResource("BotViewsSource") as CollectionViewSource;
+        CollectionViewSource? cvs = FindResource("BotViewsSource") as CollectionViewSource;
         _collectionView = cvs?.View ?? null;
         if (_collectionView is not null)
             _collectionView.Filter = Search;
@@ -28,19 +33,30 @@ public partial class BotWindow : CustomWindow
 
     private bool Search(object obj)
     {
-        if (string.IsNullOrEmpty(BotControlsSearchBox.Text))
-            return true;
-
-        return obj is BotControlViewModelBase vm && vm.Title.Contains(BotControlsSearchBox.Text);
+        return string.IsNullOrEmpty(BotControlsSearchBox.Text) || (obj is BotControlViewModelBase vm && vm.Title.Contains(BotControlsSearchBox.Text));
     }
 
-    private void BotControlsSearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private void BotControlsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _collectionView?.Refresh();
     }
 
-    private void MenuToggleButton_Click(object sender, System.Windows.RoutedEventArgs e)
+    private void MenuToggleButton_Click(object sender, RoutedEventArgs e)
     {
         BotControlsSearchBox.Focus();
+    }
+
+    private void BotWindow_Closed(object? sender, EventArgs e)
+    {
+        Closed -= BotWindow_Closed;
+        if (DataContext is BotWindowViewModel vm)
+        {
+            StrongReferenceMessenger.Default.Unregister<object>(vm);
+        }
+        if (DataContext is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+        DataContext = null;
     }
 }

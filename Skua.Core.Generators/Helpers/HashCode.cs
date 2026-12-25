@@ -370,13 +370,13 @@ public struct HashCode
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint Round(uint hash, uint input)
     {
-        return RotateLeft(hash + input * Prime2, 13) * Prime1;
+        return RotateLeft(hash + (input * Prime2), 13) * Prime1;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint QueueRound(uint hash, uint queuedValue)
     {
-        return RotateLeft(hash + queuedValue * Prime3, 17) * Prime4;
+        return RotateLeft(hash + (queuedValue * Prime3), 17) * Prime4;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -470,12 +470,18 @@ public struct HashCode
     /// <inheritdoc/>
     [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public override int GetHashCode() => throw new NotSupportedException();
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
 
     /// <inheritdoc/>
     [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public override bool Equals(object? obj) => throw new NotSupportedException();
+    public override bool Equals(object? obj)
+    {
+        throw new NotSupportedException();
+    }
 
     /// <summary>
     /// Rotates the specified value left by the specified number of bits.

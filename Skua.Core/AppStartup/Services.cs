@@ -3,12 +3,10 @@ using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Skua.Core.GameProxy;
 using Skua.Core.Interfaces;
-using Skua.Core.Interfaces.Auras;
 using Skua.Core.Interfaces.Services;
 using Skua.Core.Options;
 using Skua.Core.Plugins;
 using Skua.Core.Scripts;
-using Skua.Core.Scripts.Auras;
 using Skua.Core.Scripts.Helpers;
 using Skua.Core.Services;
 using Skua.Core.Skills;
@@ -85,6 +83,7 @@ public static class Services
         services.AddSingleton<IScriptBotStats, ScriptBotStats>();
         services.AddSingleton<IScriptHandlers, ScriptHandlers>();
         services.AddSingleton<IScriptWait, ScriptWait>();
+        services.AddSingleton<IScriptAccounts, ScriptAccounts>();
 
         services.AddSingleton<ICaptureProxy, CaptureProxy>();
 
@@ -98,6 +97,7 @@ public static class Services
         services.AddSingleton<IGrabberService, GrabberService>();
         services.AddSingleton<IClientFilesService, ClientFilesService>();
         services.AddSingleton<IAuraMonitorService, AuraMonitorService>();
+        services.AddSingleton<IJunkService, JunkService>();
         services.AddSingleton<BackgroundThemeService>();
 
         return services;
@@ -108,31 +108,29 @@ public static class Services
         services.AddSingleton<MainViewModel>();
         services.AddSingleton(MainMenu.CreateViewModel);
         services.AddTransient<BotWindowViewModel>();
-        services.AddSingleton<IEnumerable<BotControlViewModelBase>>(s =>
+        services.AddSingleton<IEnumerable<BotControlViewModelBase>>(s => new List<BotControlViewModelBase>()
         {
-            return new List<BotControlViewModelBase>()
-            {
-                s.GetRequiredService<ScriptLoaderViewModel>(),
-                s.GetRequiredService<ScriptRepoViewModel>(),
-                s.GetRequiredService<LogsViewModel>(),
-                s.GetRequiredService<AutoViewModel>(),
-                s.GetRequiredService<JumpViewModel>(),
-                s.GetRequiredService<FastTravelViewModel>(),
-                s.GetRequiredService<CurrentDropsViewModel>(),
-                s.GetRequiredService<RuntimeHelpersViewModel>(),
-                s.GetRequiredService<LoaderViewModel>(),
-                s.GetRequiredService<GrabberViewModel>(),
-                s.GetRequiredService<GameOptionsViewModel>(),
-                s.GetRequiredService<ApplicationOptionsViewModel>(),
-                s.GetRequiredService<ConsoleViewModel>(),
-                s.GetRequiredService<AdvancedSkillsViewModel>(),
-                s.GetRequiredService<PacketInterceptorViewModel>(),
-                s.GetRequiredService<PacketSpammerViewModel>(),
-                s.GetRequiredService<PacketLoggerViewModel>(),
-                s.GetRequiredService<ApplicationThemesViewModel>(),
-                s.GetRequiredService<HotKeysViewModel>(),
-                s.GetRequiredService<PluginsViewModel>()
-            };
+            s.GetRequiredService<ScriptLoaderViewModel>(),
+            s.GetRequiredService<ScriptRepoViewModel>(),
+            s.GetRequiredService<LogsViewModel>(),
+            s.GetRequiredService<AutoViewModel>(),
+            s.GetRequiredService<JumpViewModel>(),
+            s.GetRequiredService<FastTravelViewModel>(),
+            s.GetRequiredService<CurrentDropsViewModel>(),
+            s.GetRequiredService<JunkItemsViewModel>(),
+            s.GetRequiredService<RuntimeHelpersViewModel>(),
+            s.GetRequiredService<LoaderViewModel>(),
+            s.GetRequiredService<GrabberViewModel>(),
+            s.GetRequiredService<GameOptionsViewModel>(),
+            s.GetRequiredService<ApplicationOptionsViewModel>(),
+            s.GetRequiredService<ConsoleViewModel>(),
+            s.GetRequiredService<AdvancedSkillsViewModel>(),
+            s.GetRequiredService<PacketInterceptorViewModel>(),
+            s.GetRequiredService<PacketSpammerViewModel>(),
+            s.GetRequiredService<PacketLoggerViewModel>(),
+            s.GetRequiredService<ApplicationThemesViewModel>(),
+            s.GetRequiredService<HotKeysViewModel>(),
+            s.GetRequiredService<PluginsViewModel>()
         });
 
         services.AddTransient<LoaderViewModel>();
@@ -154,7 +152,7 @@ public static class Services
 
         services.AddSingleton(PacketLogger.CreateViewModel);
         services.AddSingleton<PacketSpammerViewModel>();
-        services.AddSingleton<PacketInterceptorViewModel>();
+        services.AddSingleton(PacketInterceptor.CreateViewModel);
 
         services.AddTransient<ConsoleViewModel>();
 
@@ -175,6 +173,7 @@ public static class Services
         services.AddSingleton<ToPickupDropsViewModel>();
         services.AddSingleton<RegisteredQuestsViewModel>();
         services.AddSingleton<CurrentDropsViewModel>();
+        services.AddSingleton<JunkItemsViewModel>();
 
         services.AddThemeViewModels();
 
@@ -211,7 +210,14 @@ public static class Services
         services.AddSingleton<IClientFilesService, ClientFilesService>();
         services.AddSingleton<ClientUpdatesViewModel>();
         services.AddSingleton<GitHubAuthViewModel>();
-        services.AddSingleton<ScriptRepoManagerViewModel>();
+        services.AddSingleton<ScriptRepoViewModel>(s =>
+        {
+            ScriptRepoViewModel vm = new(s.GetRequiredService<IGetScriptsService>(), s.GetRequiredService<IProcessService>())
+            {
+                IsManagerMode = true
+            };
+            return vm;
+        });
         services.AddSingleton<GoalsViewModel>();
         services.AddSingleton<AboutViewModel>();
         services.AddSingleton<ChangeLogsViewModel>();
@@ -221,30 +227,71 @@ public static class Services
         return services;
     }
 
+    private static List<PortableExecutableReference>? _cachedBaseReferences;
+    private static readonly object _referenceCacheLock = new();
+
     private static Compiler CreateCompiler(IServiceProvider s)
     {
         Compiler compiler = new();
-        var refPaths = new[]
+
+        if (_cachedBaseReferences == null)
         {
-            typeof(object).GetTypeInfo().Assembly.Location,
-            typeof(Console).GetTypeInfo().Assembly.Location,
-            typeof(object).Assembly.Location,
-            typeof(Enumerable).Assembly.Location,
-            typeof(ScriptManager).Assembly.Location,
-            Path.Combine(Path.GetDirectoryName(typeof(System.Runtime.GCSettings).GetTypeInfo().Assembly.Location)!, "System.Runtime.dll")
-        };
-        var refs = AppDomain.CurrentDomain
-            .GetAssemblies()
-            .Where(a => !a.IsDynamic)
-            .Select(a => a.Location)
-            .Where(s => !string.IsNullOrEmpty(s))
-            .Where(s => !s.Contains("xunit"))
-            .Select(s => MetadataReference.CreateFromFile(s))
-            .ToList();
-        compiler.AddAssemblies(refs);
-        compiler.AddAssemblies(refPaths.Select(s => MetadataReference.CreateFromFile(s)));
+            lock (_referenceCacheLock)
+            {
+                if (_cachedBaseReferences == null)
+                {
+                    string[] refPaths = {
+                        typeof(object).GetTypeInfo().Assembly.Location,
+                        typeof(Console).GetTypeInfo().Assembly.Location,
+                        typeof(object).Assembly.Location,
+                        typeof(Enumerable).Assembly.Location,
+                        typeof(ScriptManager).Assembly.Location,
+                        Path.Combine(Path.GetDirectoryName(typeof(System.Runtime.GCSettings).GetTypeInfo().Assembly.Location)!, "System.Runtime.dll")
+                    };
+
+                    List<PortableExecutableReference> refs = AppDomain.CurrentDomain
+                        .GetAssemblies()
+                        .Where(a => !a.IsDynamic)
+                        .Select(a => a.Location)
+                        .Where(s => !string.IsNullOrEmpty(s))
+                        .Where(s => !s.Contains("xunit"))
+                        .Select(s => MetadataReference.CreateFromFile(s))
+                        .ToList();
+
+                    string? regexPath = typeof(System.Text.RegularExpressions.Regex).Assembly.Location;
+                    if (!string.IsNullOrEmpty(regexPath))
+                    {
+                        refs.Add(MetadataReference.CreateFromFile(regexPath));
+                    }
+
+                    refs.AddRange(refPaths.Select(s => MetadataReference.CreateFromFile(s)));
+                    _cachedBaseReferences = refs;
+                }
+            }
+        }
+
+        compiler.AddAssemblies(_cachedBaseReferences);
         compiler.AddNamespaces(new[]
         {
+            "System",
+            "System.Collections",
+            "System.Collections.Generic",
+            "System.Diagnostics",
+            "System.Drawing",
+            "System.Dynamic",
+            "System.Globalization",
+            "System.IO",
+            "System.Linq",
+            "System.Net",
+            "System.Net.Http",
+            "System.Reflection",
+            "System.Runtime.CompilerServices",
+            "System.Text",
+            "System.Text.RegularExpressions",
+            "System.Threading",
+            "System.Threading.Tasks",
+            "System.Timers",
+            "System.Windows.Forms",
             "Skua.Core",
             "Skua.Core.Interfaces",
             "Skua.Core.Models",
@@ -255,6 +302,13 @@ public static class Services
             "Skua.Core.Models.Servers",
             "Skua.Core.Models.Shops",
             "Skua.Core.Models.Skills",
+            "Skua.Core.Models.Auras",
+            "Skua.Core.Models.Factions",
+            "Skua.Core.Options",
+            "Skua.Core.Utils",
+            "CommunityToolkit.Mvvm.DependencyInjection",
+            "Newtonsoft.Json",
+            "Newtonsoft.Json.Linq",
         });
         compiler.SaveGeneratedCode = true;
         return compiler;

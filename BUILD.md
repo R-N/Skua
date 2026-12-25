@@ -7,8 +7,8 @@ This document provides instructions for building the Skua project from source, i
 - [Quick Start](#quick-start)
 - [Build Scripts](#build-scripts)
 - [Manual Building](#manual-building)
-- [Linux (Wine)](#linux-wine)
 - [Linux (native, experimental)](#linux-native-experimental)
+- [Linux (Wine)](#linux-wine)
 - [CI/CD](#cicd)
 - [Troubleshooting](#troubleshooting)
 
@@ -16,27 +16,30 @@ This document provides instructions for building the Skua project from source, i
 
 ### Required Software
 
-1. **.NET 6.0 SDK or later**
-   - Download from: https://dotnet.microsoft.com/download
+1. **.NET 10.0 SDK or later**
+   - Download from: [Microsoft](https://dotnet.microsoft.com/download)
    - Verify installation: `dotnet --version`
-   - Project targets: `net6.0-windows` for the WPF applications, `net6.0` for the other libraries
+   - Project targets: `net10.0-windows` for the WPF applications, `net10.0` for the other libraries
 
-2. **Visual Studio 2019/2022** (for MSBuild and WiX support)
-   - Community Edition or higher
+2. **Visual Studio 2026** (for MSBuild and WiX support)
    - Workloads required:
      - .NET desktop development
      - Desktop development with C++
    - Or install Build Tools for Visual Studio separately
 
 3. **WiX CLI v6.0+** (for installer)
-   - Install using: `dotnet tool install --global wix`
-   - Verify installation: `wix --version`
-   - Documentation: https://wixtoolset.org/docs/tools/
-   - The installer build is optional
+   - Install using: [WiX Toolset v6.0.2](https://github.com/wixtoolset/wix/releases/tag/v6.0.2)
+      - Install both: `wix-cli-x64.msi` and `WixAdditionalTools.exe`
+   - The Visual Studio extension: [HeatWave](https://marketplace.visualstudio.com/items?itemName=FireGiant.FireGiantHeatWaveDev17)
+   - [WiX Documentation](https://wixtoolset.org/docs/tools/)
 
-4. **PowerShell 5.1 or later**
-   - Pre-installed on Windows 10+
-   - For PowerShell Core: https://github.com/PowerShell/PowerShell
+4. **PowerShell 7 or later**
+   - For PowerShell: [PowerShell Github](https://github.com/PowerShell/PowerShell/releases)
+
+5. **FlashDevelop or IntelliJ IDEA Ultimate (for building Skua.AS3 project - skua.swf)**
+   - **Option A - FlashDevelop**: [download](https://github.com/fdorg/flashdevelop/raw/refs/heads/development/Releases/FlashDevelop-5.3.3.exe)
+   - **Option B - IntelliJ IDEA Ultimate**: [download](https://www.jetbrains.com/idea/download/)
+     - Requires ActionScript & Flash plugin
 
 ### Optional Software
 
@@ -48,35 +51,17 @@ This document provides instructions for building the Skua project from source, i
 ### Easiest Method: PowerShell Script
 
 1. Clone the repository:
+
    ```bash
-   git clone https://github.com/BrenoHenrike/Skua.git
+   git clone https://github.com/auqw/Skua.git
    cd Skua
    ```
 
 2. Right-click `Build-Skua.ps1` and select "Run with PowerShell"
-   - This builds Release configuration for both x64 and x86
+   - This builds the Release configuration for both `x64` and `x86`
    - Includes WiX installer creation
-   - Output is placed in `build` folder
-   - **The window stays open after completion** showing build results
-
-### Alternative: Run from Terminal
-
-```powershell
-# Build Release (default)
-.\Build-Skua.ps1
-
-# Build Debug configuration
-.\Build-Skua.ps1 -Configuration Debug
-
-# Skip cleaning
-.\Build-Skua.ps1 -Clean:$false
-
-# Skip installer
-.\Build-Skua.ps1 -BuildInstaller:$false
-
-# Combine options
-.\Build-Skua.ps1 -Configuration Debug -BuildInstaller:$false
-```
+   - Output is placed in the `build` folder
+   - **The window stays open after completion**, showing build results
 
 ## Build Scripts
 
@@ -94,14 +79,14 @@ The main build automation script with full control over the build process.
 .\Build-Skua.ps1 -Configuration Debug
 
 # Build specific platforms
-.\Build-Skua.ps1 -Platforms @("x64")
-.\Build-Skua.ps1 -Platforms @("x86")
+.\Build-Skua.ps1 -Platforms "x64"
+.\Build-Skua.ps1 -Platforms "x86"
 
 # Skip installer
-.\Build-Skua.ps1 -BuildInstaller:$false
+.\Build-Skua.ps1 -SkipInstaller
 
 # Skip cleaning
-.\Build-Skua.ps1 -Clean:$false
+.\Build-Skua.ps1 -SkipClean
 
 # Custom output path
 .\Build-Skua.ps1 -OutputPath "C:\MyBuilds"
@@ -112,14 +97,16 @@ The main build automation script with full control over the build process.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | Configuration | String | Release | Build configuration (Debug/Release) |
-| Platforms | String[] | @("x64", "x86") | Target platforms to build |
-| BuildInstaller | Boolean | $true | Whether to build WiX installer |
-| Clean | Boolean | $true | Clean before building |
+| Platforms | String | "x64", "x86" | Target platforms to build |
+| SkipInstaller | Switch | $false | Skip building WiX installer |
+| SkipClean | Switch | $false | Skip cleaning before build (faster incremental builds) |
+| Parallel | Switch | $false | Build platforms and installers in parallel (~23% faster) |
+| BinaryLog | Switch | $false | Generate .binlog files for build analysis |
 | OutputPath | String | .\build | Output directory for artifacts |
 
 #### Output Structure
 
-```
+```powershell
 build/
 ├── Release/
 │   ├── x64/
@@ -139,8 +126,10 @@ The PowerShell script can be run in several ways:
 
 1. **Right-click method**: Right-click `Build-Skua.ps1` → "Run with PowerShell"
 2. **Command line**: Open PowerShell and run `.\Build-Skua.ps1`
-3. **Create a shortcut**: Make a shortcut with target:
-   ```
+3. **Batch files**: We have 3 next to the powershell script `Build.bat`, `Buildx64.bat`, and `Buildx64noInstaller.bat`
+4. **Make your own**: Make a batch script with target:
+
+   ```powershell
    powershell.exe -ExecutionPolicy Bypass -File "Build-Skua.ps1"
    ```
 
@@ -154,7 +143,7 @@ The PowerShell script can be run in several ways:
 
 ### Using .NET CLI
 
-```bash
+```powershell
 # Restore packages
 dotnet restore
 
@@ -172,7 +161,7 @@ dotnet build Skua.App.WPF\Skua.App.WPF.csproj --configuration Release
 
 Requires WiX CLI and MSBuild:
 
-```bash
+```powershell
 # First install WiX CLI if not already installed
 dotnet tool install --global wix
 
@@ -180,30 +169,57 @@ dotnet tool install --global wix
 msbuild Skua.Installer\Skua.Installer.wixproj /p:Configuration=Release /p:Platform=x64
 
 # Or find MSBuild path first
-"C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" ^
+"C:\Program Files\Microsoft Visual Studio\18\{EDITION}\MSBuild\Current\Bin\MSBuild.exe" ^
   Skua.Installer\Skua.Installer.wixproj ^
   /p:Configuration=Release ^
   /p:Platform=x64
 ```
 
+## Linux (native, experimental)
+
+`Skua.App.Linux` runs scripts without Wine or Flash Player. The game runs in [Ruffle](https://ruffle.rs) in a Chromium-based browser window, and Skua is controlled from the terminal. There is no Skua window yet: no menus, themes, hotkeys or packet tools.
+
+Requires the .NET 10 SDK, `curl`, `unzip` and a Chromium-based browser:
+
+```bash
+./build-native.sh --swf /path/to/skua.swf   # --swf is only needed the first time
+Build/linux-x64/Skua
+```
+
+`skua.swf` is not in the repository. Take it from an installed Skua release of the same version or build `Skua.AS3`.
+
+Log in inside the game window, then type commands in the terminal:
+
+```
+update                       download the community scripts
+scripts slime                list scripts with "slime" in the name
+start Story/ShadowGates.cs   run a script
+stop                         stop it
+```
+
+- Scripts and options are kept in `~/.config/Skua`.
+- Script options have no editor. Starting a script prints its values and the file to edit.
+- To run several clients, start each with a different `--port`.
+- `Skua --compile <script>...` checks that scripts compile without starting the game.
+
 ## Linux (Wine)
 
-Skua's UI is WPF and the game runs in the Flash Player ActiveX control, so there is no native Linux client. Skua can be cross-built on Linux and run under Wine.
+The Windows version, with all its menus, can be cross-built on Linux and run under Wine. Unlike the native client, it needs Flash Player.
 
 ### Building
 
-Requires the .NET SDK (6.0 or later):
+Requires the .NET 10 SDK:
 
 ```bash
 ./build-linux.sh --swf /path/to/skua.swf   # first time
 ./build-linux.sh                           # afterwards; add x86 for 32-bit
 ```
 
-`skua.swf` is not in the repository. Take it from an installed Skua release or build `Skua.AS3`. The output goes to `Build/x64`. The MSI installer can only be built on Windows.
+The output goes to `Build/x64`. The MSI installer can only be built on Windows.
 
 ### Running
 
-Requires `wine` (64-bit) and `winetricks`:
+Requires `wine` (64-bit) and `curl`:
 
 ```bash
 # Use your own build...
@@ -219,61 +235,7 @@ Requires `wine` (64-bit) and `winetricks`:
 - "Get Map Item" needs a Windows build of Java on the prefix's `PATH`.
 - Run `./skua-wine.sh --help` for the prefix and directory options.
 
-## Linux (native, experimental)
-
-`Skua.App.Linux` runs scripts without Wine or Flash Player. The game runs in [Ruffle](https://ruffle.rs) in a Chromium-based browser window, and Skua is controlled from the terminal. There is no Skua window yet: no menus, themes, hotkeys or packet tools.
-
-Requires the .NET 8 SDK, `curl`, `unzip` and a Chromium-based browser:
-
-```bash
-./build-native.sh --swf /path/to/skua.swf   # --swf is only needed the first time
-Build/linux-x64/Skua
-```
-
-Log in inside the game window, then type commands in the terminal:
-
-```
-update                       download the community scripts
-scripts slime                list scripts with "slime" in the name
-start Story/ShadowGates.cs   run a script
-stop                         stop it
-```
-
-- Scripts and options are kept in `Documents/Skua`.
-- Script options have no editor. Starting a script prints its values and the file to edit.
-- To run several clients, start each with a different `--port`.
-- `Skua --compile <script>...` checks that scripts compile without starting the game.
-
 ## CI/CD
-
-### GitHub Actions
-
-The project includes a GitHub Actions workflow (`.github/workflows/build.yml`) that automatically:
-
-1. Builds on every push to main/master/develop branches
-2. Builds on pull requests
-3. Creates releases when tags starting with 'v' are pushed
-4. Supports manual workflow dispatch
-
-#### Triggering a Release
-
-```bash
-# Tag a release
-git tag v1.0.0
-git push origin v1.0.0
-
-# This triggers:
-# 1. Build for all platforms
-# 2. Create installers
-# 3. Generate release artifacts
-# 4. Create GitHub release with downloads
-```
-
-#### GitHub Secrets (Optional)
-
-For signed installers, add these repository secrets:
-- `SIGNING_CERTIFICATE`: Base64-encoded PFX certificate
-- `SIGNING_PASSWORD`: Certificate password
 
 ### Local CI Testing
 
@@ -281,10 +243,10 @@ Test the build process locally before pushing:
 
 ```powershell
 # Full build test
-.\Build-Skua.ps1 -Configuration Release -Clean:$true
+.\Build-Skua.ps1 -Configuration Release
 
 # Debug build test
-.\Build-Skua.ps1 -Configuration Debug -Platforms @("x64")
+.\Build-Skua.ps1 -Configuration Debug -Platforms "x64"
 ```
 
 ## Troubleshooting
@@ -292,18 +254,20 @@ Test the build process locally before pushing:
 ### Common Issues
 
 #### WiX CLI Not Found
+
 - **Error**: "WiX CLI v6+ not found"
-- **Solution**: Install WiX CLI using: `dotnet tool install --global wix`
+- **Solution**: Install WiX CLI using: `dotnet tool install --global wix` or [get it here](https://github.com/wixtoolset/wix/releases/tag/v6.0.2)
 - **Verify**: Run `wix --version` to confirm installation
-- **Documentation**: https://wixtoolset.org/docs/tools/
 
 #### MSBuild Not Found
+
 - **Error**: "MSBuild not found"
 - **Solution**: Install Visual Studio or Build Tools for Visual Studio
 - Alternative: Use Developer Command Prompt
 
 #### NuGet Restore Failures
-```bash
+
+```powershell
 # Clear NuGet cache
 dotnet nuget locals all --clear
 
@@ -312,7 +276,8 @@ dotnet restore --verbosity detailed
 ```
 
 #### Platform Build Issues
-```bash
+
+```powershell
 # Ensure platform is specified correctly
 dotnet build -p:Platform=x64  # Not "--platform x64"
 
@@ -321,18 +286,30 @@ dotnet build -p:Platform=x86 -p:PlatformTarget=x86
 ```
 
 #### Permission Errors
+
 - Run PowerShell as Administrator if needed
 - Check execution policy: `Get-ExecutionPolicy`
 - Temporarily bypass: `powershell -ExecutionPolicy Bypass -File Build-Skua.ps1`
 
-### Build Performance
+#### Optimization Tips
 
-Speed up builds with these tips:
+1. **Parallel builds**: Use `-Parallel` flag to build platforms and installers simultaneously
+2. **Incremental builds**: Use `-SkipClean` when testing (fastest for development)
+3. **Skip installer**: Use `-SkipInstaller` during development
+4. **Binary logging**: Use `-BinaryLog` to analyze build performance with MSBuild Structured Log Viewer
 
-1. **Incremental builds**: Use `-Clean:$false` when testing
-2. **Single platform**: Build only what you need
-3. **Skip installer**: Use `-BuildInstaller:$false` during development
-4. **Parallel builds**: MSBuild uses parallel builds by default
+#### Recommended Build Commands
+
+```powershell
+# Daily development (fastest)
+.\Build-Skua.ps1 -Parallel -SkipClean -SkipInstaller
+
+# Full build for release
+.\Build-Skua.ps1 -Parallel
+
+# Debug and analyze build
+.\Build-Skua.ps1 -BinaryLog
+```
 
 ### Validation
 
@@ -351,34 +328,20 @@ msiexec /i "build\Installers\Skua_Release_x64_Skua.Installer.msi" /quiet
 
 ## Advanced Configuration
 
-### Custom Build Configurations
-
-Edit project files to add custom configurations:
-
-```xml
-<!-- In .csproj files -->
-<PropertyGroup Condition="'$(Configuration)'=='Custom'">
-  <DefineConstants>CUSTOM_BUILD</DefineConstants>
-  <Optimize>true</Optimize>
-</PropertyGroup>
-```
-
 ### Build Version Management
 
-Set version in project files:
+Versions are centrally managed in `Directory.Build.props` at the repository root:
 
 ```xml
-<PropertyGroup>
-  <Version>1.0.0</Version>
-  <AssemblyVersion>1.0.0.0</AssemblyVersion>
-  <FileVersion>1.0.0.0</FileVersion>
-</PropertyGroup>
-```
-
-Or via command line:
-
-```bash
-dotnet build -p:Version=1.2.3
+<!-- Directory.Build.props -->
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.0.0.0</Version>
+  </PropertyGroup>
+</Project>
 ```
 
 ## Contributing
@@ -387,13 +350,14 @@ When contributing build system changes:
 
 1. Test all platforms (x64, x86)
 2. Test both Debug and Release configurations
-3. Verify installer builds correctly
+3. Verify the installer builds correctly
 4. Update this documentation if needed
 5. Test GitHub Actions workflow locally if possible
 
 ## Support
 
 For build issues:
+
 1. Check [Prerequisites](#prerequisites) are installed
 2. Review [Troubleshooting](#troubleshooting) section
 3. Check existing GitHub issues

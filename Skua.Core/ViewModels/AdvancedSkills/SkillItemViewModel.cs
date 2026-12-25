@@ -1,12 +1,11 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
-using Skua.Core.Utils;
 using System.Text;
 
 namespace Skua.Core.ViewModels;
 
 public class SkillItemViewModel : ObservableObject
 {
-    public SkillItemViewModel(int skill, bool useRule, int waitValue, bool healthGreaterThanBool, int healthValue, bool manaGreaterThanBool, int manaValue, bool skipBool)
+    public SkillItemViewModel(int skill, bool useRule, int waitValue, bool healthGreaterThanBool, int healthValue, bool manaGreaterThanBool, bool auraGreaterThanBool, int manaValue, bool skipBool)
     {
         Skill = skill;
         _useRules = new SkillRulesViewModel()
@@ -17,7 +16,8 @@ public class SkillItemViewModel : ObservableObject
             HealthUseValue = healthValue,
             ManaGreaterThanBool = manaGreaterThanBool,
             ManaUseValue = manaValue,
-            SkipUseBool = skipBool
+            SkipUseBool = skipBool,
+            AuraGreaterThanBool = auraGreaterThanBool
         };
         _displayString = ToString();
     }
@@ -25,49 +25,329 @@ public class SkillItemViewModel : ObservableObject
     public SkillItemViewModel(int skill, SkillRulesViewModel useRules)
     {
         Skill = skill;
-        _useRules = new SkillRulesViewModel()
-        {
-            UseRuleBool = useRules.UseRuleBool,
-            WaitUseValue = useRules.WaitUseValue,
-            HealthGreaterThanBool = useRules.HealthGreaterThanBool,
-            HealthUseValue = useRules.HealthUseValue,
-            ManaGreaterThanBool = useRules.ManaGreaterThanBool,
-            ManaUseValue = useRules.ManaUseValue,
-            SkipUseBool = useRules.SkipUseBool
-        };
+        _useRules = new SkillRulesViewModel(useRules);
         _displayString = ToString();
     }
 
     public SkillItemViewModel(string skill)
     {
-        string[] skillRules = skill[1..].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         Skill = int.Parse(skill.AsSpan(0, 1));
-        bool useRule = false, healthGreater = false, manaGreater = false, skip = false;
-        int waitVal = 0, healthVal = 0, manaVal = 0;
-        for (int i = 0; i < skillRules.Length; i++)
-        {
-            if (skillRules[i].Contains('W'))
-            {
-                useRule = true;
-                waitVal = int.Parse(skillRules[i].RemoveLetters());
-            }
-            else if (skillRules[i].Contains('H'))
-            {
-                useRule = true;
-                if (skillRules[i].Contains('>'))
-                    healthGreater = true;
-                healthVal = int.Parse(skillRules[i].RemoveLetters());
-            }
-            else if (skillRules[i].Contains('M'))
-            {
-                useRule = true;
-                if (skillRules[i].Contains('>'))
-                    manaGreater = true;
-                manaVal = int.Parse(skillRules[i].RemoveLetters());
-            }
+        string rest = skill[1..].Trim();
+        bool useRule = false, healthGreater = false, manaGreater = false, auraGreater = false, skip = false;
+        bool healthIsPercentage = true, manaIsPercentage = true, partyHealthIsPercentage = true, partyHealthGreater = false;
+        int waitVal = 0, healthVal = 0, manaVal = 0, auraTargetIndex = 0, partyHealthVal = 0;
+        float auraVal = 0;
+        string auraName = string.Empty;
+        List<AuraCheckViewModel> multiAuraChecks = new();
+        int multiAuraOp = 0;
 
-            if (skillRules[i].Contains('S'))
+        if (string.IsNullOrEmpty(rest))
+        {
+            _useRules = new SkillRulesViewModel();
+            _displayString = ToString();
+            return;
+        }
+
+        int pos = 0;
+        while (pos < rest.Length)
+        {
+            if (pos + 1 < rest.Length && rest[pos] == 'W' && rest[pos + 1] == 'W')
+            {
+                useRule = true;
+                pos += 2;
+                int numStart = pos;
+                while (pos < rest.Length && char.IsDigit(rest[pos]))
+                    pos++;
+                if (pos > numStart)
+                    waitVal = int.Parse(rest[numStart..pos]);
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else if (pos + 1 < rest.Length && rest[pos] == 'P' && rest[pos + 1] == 'H')
+            {
+                useRule = true;
+                pos += 2;
+                if (pos < rest.Length && rest[pos] == '>')
+                {
+                    partyHealthGreater = true;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '<')
+                {
+                    pos++;
+                }
+                int numStart = pos;
+                while (pos < rest.Length && char.IsDigit(rest[pos]))
+                    pos++;
+                if (pos > numStart)
+                    partyHealthVal = int.Parse(rest[numStart..pos]);
+                if (pos < rest.Length && rest[pos] == '#')
+                {
+                    partyHealthIsPercentage = false;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '%')
+                {
+                    pos++;
+                }
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else if (rest[pos] == 'H')
+            {
+                useRule = true;
+                pos++;
+                if (pos < rest.Length && rest[pos] == '>')
+                {
+                    healthGreater = true;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '<')
+                {
+                    pos++;
+                }
+                int numStart = pos;
+                while (pos < rest.Length && char.IsDigit(rest[pos]))
+                    pos++;
+                if (pos > numStart)
+                    healthVal = int.Parse(rest[numStart..pos]);
+                if (pos < rest.Length && rest[pos] == '#')
+                {
+                    healthIsPercentage = false;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '%')
+                {
+                    pos++;
+                }
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else if (pos + 1 < rest.Length && rest[pos] == 'M' && rest[pos + 1] == 'A')
+            {
+                useRule = true;
+                pos += 2;
+                if (pos < rest.Length && rest[pos] == '>')
+                {
+                    auraGreater = true;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '<')
+                {
+                    pos++;
+                }
+
+                string mauraName = "";
+                float mauraVal = 0;
+                bool mauraGreater = auraGreater;
+                int mauraTargetIndex = 0;
+
+                if (pos < rest.Length && rest[pos] == '"')
+                {
+                    pos++;
+                    int nameStart = pos;
+                    while (pos < rest.Length && rest[pos] != '"')
+                    {
+                        if (rest[pos] == '\\' && pos + 1 < rest.Length && rest[pos + 1] == '"')
+                            pos += 2;
+                        else
+                            pos++;
+                    }
+                    string rawName = rest[nameStart..pos];
+                    mauraName = rawName.Replace("\\\"", "\"").Trim();
+                    if (pos < rest.Length && rest[pos] == '"')
+                        pos++;
+                }
+
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+
+                int valueStart = pos;
+                while (pos < rest.Length && (char.IsDigit(rest[pos]) || (pos < rest.Length && rest[pos] == '.')))
+                    pos++;
+                if (valueStart < pos && float.TryParse(rest[valueStart..pos], out float mauraValParsed))
+                    mauraVal = mauraValParsed;
+
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+
+                if (pos < rest.Length && char.IsLetter(rest[pos]))
+                {
+                    int targetEnd = pos;
+                    while (targetEnd < rest.Length && char.IsLetter(rest[targetEnd]))
+                        targetEnd++;
+                    if (rest[pos..targetEnd].Contains("TARGET", StringComparison.OrdinalIgnoreCase))
+                        mauraTargetIndex = 1;
+                    pos = targetEnd;
+                }
+
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+
+                if (pos < rest.Length && (rest[pos] == '&' || rest[pos] == ':'))
+                {
+                    if (multiAuraChecks.Count == 0)
+                    {
+                        multiAuraOp = rest[pos] switch
+                        {
+                            ':' => 1,
+                            _ => 0
+                        };
+                    }
+                    pos++;
+                }
+
+                if (!string.IsNullOrEmpty(mauraName))
+                {
+                    multiAuraChecks.Add(new()
+                    {
+                        AuraName = mauraName,
+                        StackCount = mauraVal,
+                        IsGreater = mauraGreater,
+                        AuraTargetIndex = mauraTargetIndex
+                    });
+                }
+
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else if (rest[pos] == 'M')
+            {
+                useRule = true;
+                pos++;
+                if (pos < rest.Length && rest[pos] == '>')
+                {
+                    manaGreater = true;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '<')
+                {
+                    pos++;
+                }
+                int numStart = pos;
+                while (pos < rest.Length && char.IsDigit(rest[pos]))
+                    pos++;
+                if (pos > numStart)
+                    manaVal = int.Parse(rest[numStart..pos]);
+                if (pos < rest.Length && rest[pos] == '#')
+                {
+                    manaIsPercentage = false;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '%')
+                {
+                    pos++;
+                }
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else if (rest[pos] == 'A')
+            {
+                useRule = true;
+                pos++;
+                if (pos < rest.Length && rest[pos] == '>')
+                {
+                    auraGreater = true;
+                    pos++;
+                }
+                else if (pos < rest.Length && rest[pos] == '<')
+                {
+                    pos++;
+                }
+
+                if (pos < rest.Length && rest[pos] == '"')
+                {
+                    pos++;
+                    int nameStart = pos;
+                    while (pos < rest.Length && rest[pos] != '"')
+                    {
+                        if (rest[pos] == '\\' && pos + 1 < rest.Length && rest[pos + 1] == '"')
+                            pos += 2;
+                        else
+                            pos++;
+                    }
+                    string rawName = rest[nameStart..pos];
+                    auraName = rawName.Replace("\\\"", "\"").Trim();
+                    if (pos < rest.Length && rest[pos] == '"')
+                        pos++;
+
+                    while (pos < rest.Length && rest[pos] == ' ')
+                        pos++;
+
+                    int valueStart = pos;
+                    while (pos < rest.Length && (char.IsDigit(rest[pos]) || (pos < rest.Length && rest[pos] == '.')))
+                        pos++;
+                    if (valueStart < pos && float.TryParse(rest[valueStart..pos], out float auraValParsed))
+                        auraVal = auraValParsed;
+                }
+                else
+                {
+                    int nameStart = pos;
+                    int lastDigitStart = -1;
+                    int lastDigitEnd = -1;
+
+                    while (pos < rest.Length && rest[pos] != ' ')
+                    {
+                        if (char.IsDigit(rest[pos]))
+                        {
+                            if (lastDigitStart == -1)
+                                lastDigitStart = pos;
+                            lastDigitEnd = pos + 1;
+                        }
+                        else if (lastDigitStart != -1 && lastDigitEnd == pos)
+                        {
+                            lastDigitStart = -1;
+                        }
+                        pos++;
+                    }
+
+                    while (pos < rest.Length && rest[pos] == ' ')
+                        pos++;
+
+                    int valueStart = pos;
+                    while (pos < rest.Length && (char.IsDigit(rest[pos]) || (pos < rest.Length && rest[pos] == '.')))
+                        pos++;
+
+                    if (lastDigitStart >= 0 && lastDigitEnd > lastDigitStart)
+                    {
+                        auraName = rest[nameStart..lastDigitStart].Trim();
+                        if (float.TryParse(rest[lastDigitStart..lastDigitEnd], out float auraValParsed1))
+                            auraVal = auraValParsed1;
+                    }
+                    else if (valueStart < pos && float.TryParse(rest[valueStart..pos], out float auraValParsed2))
+                    {
+                        auraName = rest[nameStart..valueStart].Trim();
+                        auraVal = auraValParsed2;
+                    }
+                }
+
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+
+                if (pos < rest.Length && char.IsLetter(rest[pos]))
+                {
+                    int targetEnd = pos;
+                    while (targetEnd < rest.Length && char.IsLetter(rest[targetEnd]))
+                        targetEnd++;
+                    if (rest[pos..targetEnd].Contains("TARGET", StringComparison.OrdinalIgnoreCase))
+                        auraTargetIndex = 1;
+                    pos = targetEnd;
+                }
+
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else if (rest[pos] == 'S')
+            {
                 useRule = skip = true;
+                pos++;
+                while (pos < rest.Length && rest[pos] == ' ')
+                    pos++;
+            }
+            else
+            {
+                pos++;
+            }
         }
         _useRules = new SkillRulesViewModel()
         {
@@ -75,10 +355,25 @@ public class SkillItemViewModel : ObservableObject
             WaitUseValue = waitVal,
             HealthGreaterThanBool = healthGreater,
             HealthUseValue = healthVal,
+            HealthIsPercentage = healthIsPercentage,
             ManaGreaterThanBool = manaGreater,
             ManaUseValue = manaVal,
-            SkipUseBool = skip
+            ManaIsPercentage = manaIsPercentage,
+            PartyMemberHealthGreaterThanBool = partyHealthGreater,
+            PartyMemberHealthUseValue = partyHealthVal,
+            PartyMemberHealthIsPercentage = partyHealthIsPercentage,
+            AuraGreaterThanBool = auraGreater,
+            AuraUseValue = multiAuraChecks.Count > 0 ? 0 : auraVal,
+            AuraTargetIndex = auraTargetIndex,
+            AuraName = multiAuraChecks.Count > 0 ? string.Empty : auraName,
+            SkipUseBool = skip,
+            MultiAuraBool = multiAuraChecks.Count > 0,
+            MultiAuraOperatorIndex = multiAuraOp
         };
+        foreach (AuraCheckViewModel check in multiAuraChecks)
+        {
+            _useRules.MultiAuraChecks.Add(check);
+        }
         _displayString = ToString();
     }
 
@@ -86,7 +381,7 @@ public class SkillItemViewModel : ObservableObject
 
     public SkillRulesViewModel UseRules
     {
-        get { return _useRules; }
+        get => _useRules;
         set
         {
             _useRules = value;
@@ -100,8 +395,8 @@ public class SkillItemViewModel : ObservableObject
 
     public string DisplayString
     {
-        get { return _displayString; }
-        set { SetProperty(ref _displayString, value); }
+        get => _displayString;
+        set => SetProperty(ref _displayString, value);
     }
 
     public override string ToString()
@@ -120,7 +415,7 @@ public class SkillItemViewModel : ObservableObject
             bob.Append(" - [Health");
             _ = UseRules.HealthGreaterThanBool ? bob.Append(" > ") : bob.Append(" < ");
             bob.Append(UseRules.HealthUseValue);
-            bob.Append("%]");
+            bob.Append(UseRules.HealthIsPercentage ? "%]" : "#]");
         }
 
         if (UseRules.ManaUseValue != 0)
@@ -128,7 +423,41 @@ public class SkillItemViewModel : ObservableObject
             bob.Append(" - [Mana");
             _ = UseRules.ManaGreaterThanBool ? bob.Append(" > ") : bob.Append(" < ");
             bob.Append(UseRules.ManaUseValue);
-            bob.Append("%]");
+            bob.Append(UseRules.ManaIsPercentage ? "%]" : "#]");
+        }
+
+        if (UseRules.PartyMemberHealthUseValue != 0)
+        {
+            bob.Append(" - [Party HP");
+            _ = UseRules.PartyMemberHealthGreaterThanBool ? bob.Append(" > ") : bob.Append(" < ");
+            bob.Append(UseRules.PartyMemberHealthUseValue);
+            bob.Append(UseRules.PartyMemberHealthIsPercentage ? "%]" : "#]");
+        }
+
+        if (UseRules.MultiAuraBool && UseRules.MultiAuraChecks.Count > 0)
+        {
+            string opStr = UseRules.MultiAuraOperatorIndex switch
+            {
+                1 => "OR",
+                _ => "AND"
+            };
+            bob.Append($" - [Multi-Aura ({opStr})");
+            foreach (AuraCheckViewModel check in UseRules.MultiAuraChecks)
+            {
+                string target = check.AuraTargetIndex == 1 ? "Tgt" : "Self";
+                bob.Append($" '{check.AuraName}'{(check.IsGreater ? ">" : "<")}{check.StackCount}");
+            }
+            bob.Append(']');
+        }
+        else if (UseRules.AuraUseValue != 0 || !string.IsNullOrEmpty(UseRules.AuraName))
+        {
+            string target = UseRules.AuraTargetIndex == 1 ? "Target" : "Self";
+            bob.Append($" - [Aura ({target})");
+            if (!string.IsNullOrEmpty(UseRules.AuraName))
+                bob.Append($" '{UseRules.AuraName}'");
+            _ = UseRules.AuraGreaterThanBool ? bob.Append(" > ") : bob.Append(" < ");
+            bob.Append(UseRules.AuraUseValue);
+            bob.Append(']');
         }
 
         if (UseRules.SkipUseBool)
@@ -146,9 +475,31 @@ public class SkillItemViewModel : ObservableObject
         if (UseRules.WaitUseValue != 0)
             bob.Append($" WW{UseRules.WaitUseValue}");
         if (UseRules.HealthUseValue != 0)
-            bob.Append($" H{(UseRules.HealthGreaterThanBool ? ">" : "<")}{UseRules.HealthUseValue}");
+            bob.Append($" H{(UseRules.HealthGreaterThanBool ? ">" : "<")}{UseRules.HealthUseValue}{(UseRules.HealthIsPercentage ? "%" : "#")}");
         if (UseRules.ManaUseValue != 0)
-            bob.Append($" M{(UseRules.ManaGreaterThanBool ? ">" : "<")}{UseRules.ManaUseValue}");
+            bob.Append($" M{(UseRules.ManaGreaterThanBool ? ">" : "<")}{UseRules.ManaUseValue}{(UseRules.ManaIsPercentage ? "%" : "#")}");
+        if (UseRules.PartyMemberHealthUseValue != 0)
+            bob.Append($" PH{(UseRules.PartyMemberHealthGreaterThanBool ? ">" : "<")}{UseRules.PartyMemberHealthUseValue}{(UseRules.PartyMemberHealthIsPercentage ? "%" : "#")}");
+        if (UseRules.MultiAuraBool && UseRules.MultiAuraChecks.Count > 0)
+        {
+            string opChar = UseRules.MultiAuraOperatorIndex switch
+            {
+                1 => ":",
+                _ => "&"
+            };
+            for (int i = 0; i < UseRules.MultiAuraChecks.Count; i++)
+            {
+                AuraCheckViewModel check = UseRules.MultiAuraChecks[i];
+                string suffix = i < UseRules.MultiAuraChecks.Count - 1 ? opChar : "";
+                string target = check.AuraTargetIndex == 1 ? " TARGET" : string.Empty;
+                bob.Append($" MA{(check.IsGreater ? ">" : "<")}\"{check.AuraName}\" {check.StackCount}{target}{suffix}");
+            }
+        }
+        else if (!string.IsNullOrEmpty(UseRules.AuraName))
+        {
+            string target = UseRules.AuraTargetIndex == 1 ? " TARGET" : string.Empty;
+            bob.Append($" A{(UseRules.AuraGreaterThanBool ? ">" : "<")}\"{UseRules.AuraName}\" {UseRules.AuraUseValue}{target}");
+        }
         if (UseRules.SkipUseBool)
             bob.Append('S');
         return bob.ToString();

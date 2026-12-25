@@ -45,16 +45,20 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
+// .NET gives an empty path for folders that don't exist yet, which would put the files in the current directory.
+// This has to come before anything reads ClientFileSources.
+Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create);
+
 // Script compilation references the loaded assemblies, and only the used ones load by themselves.
 string framework = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-foreach (string file in Directory.EnumerateFiles(framework, "System*.dll").Append(Path.Combine(framework, "Microsoft.CSharp.dll")))
+foreach (string file in Directory.EnumerateFiles(framework, "System*.dll")
+    .Concat(Directory.EnumerateFiles(framework, "Microsoft.Win32*.dll"))
+    .Append(Path.Combine(framework, "Microsoft.CSharp.dll")))
     System.Reflection.Assembly.Load(Path.GetFileNameWithoutExtension(file));
 
 // Also exists in System.Reflection since .NET 8, which would make its use in CoreBots.cs ambiguous.
 Skua.Core.Compiler.GlobalUsings = "global using MethodInvoker = System.Windows.Forms.MethodInvoker;";
 
-// .NET gives an empty path for folders that don't exist yet, which would put the files in the current directory.
-Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.Create);
 string dataDir = Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "skua", "native");
 Terminal terminal = new();
@@ -65,7 +69,7 @@ collection.AddCompiler();
 collection.AddSingleton(terminal);
 collection.AddSingleton<RuffleFlash>();
 collection.AddSingleton<IFlashUtil>(s => s.GetRequiredService<RuffleFlash>());
-collection.AddSingleton<ISettingsService>(new JsonSettingsService(Path.Combine(dataDir, "settings.json")));
+collection.AddSingleton<ISettingsService, SettingsService>();
 collection.AddSingleton<IDialogService, ConsoleDialogService>();
 collection.AddSingleton<IFileDialogService, ConsoleFileDialogService>();
 await using ServiceProvider services = collection.BuildServiceProvider();
@@ -73,6 +77,7 @@ Ioc.Default.ConfigureServices(services);
 
 services.GetRequiredService<IClientFilesService>().CreateDirectories();
 services.GetRequiredService<IClientFilesService>().CreateFiles();
+services.GetRequiredService<ISettingsService>().SetApplicationVersion();
 ScriptManager manager = (ScriptManager)services.GetRequiredService<IScriptManager>();
 // Scripts reach it through IScriptInterface.Instance as soon as they're created.
 IScriptInterface bot = services.GetRequiredService<IScriptInterface>();
@@ -139,7 +144,7 @@ new Thread(() =>
 await (browser is null ? quit.Task : Task.WhenAny(quit.Task, browser.WaitForExitAsync()));
 
 if (manager.ScriptRunning)
-    await manager.StopScriptAsync();
+    await manager.StopScript();
 await ((IScriptInterfaceManager)bot).StopTimerAsync();
 if (browser is { HasExited: false })
     browser.Kill(entireProcessTree: true);
@@ -168,13 +173,13 @@ async Task RunCommandAsync(string line)
                 }
                 manager.SetLoadedScript(script);
                 Console.WriteLine($"Starting {script}");
-                if (await manager.StartScriptAsync() is Exception error)
+                if (await manager.StartScript() is Exception error)
                     Console.WriteLine($"Script didn't start: {error.Message}");
                 break;
 
             case "stop":
                 if (manager.ScriptRunning)
-                    await manager.StopScriptAsync();
+                    await manager.StopScript();
                 else
                     Console.WriteLine("No script is running.");
                 break;
@@ -230,7 +235,7 @@ void Bench()
     for (int i = 0; i < count; i++)
     {
         long start = Stopwatch.GetTimestamp();
-        if (flash.Call("isTrue") != "true")
+        if (flash.Call("isLoggedIn") is not ("true" or "false"))
         {
             Console.WriteLine("The game doesn't answer.");
             return;

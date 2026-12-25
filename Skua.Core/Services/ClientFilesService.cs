@@ -37,7 +37,7 @@ public class ClientFilesService : IClientFilesService
     {
         if (!File.Exists(ClientFileSources.SkuaAdvancedSkillsFile))
         {
-            var rootAdvancedSkillsFile = Path.Combine(AppContext.BaseDirectory, "AdvancedSkills.txt");
+            string rootAdvancedSkillsFile = Path.Combine(AppContext.BaseDirectory, "AdvancedSkills.json");
             if (File.Exists(rootAdvancedSkillsFile))
                 File.Copy(rootAdvancedSkillsFile, ClientFileSources.SkuaAdvancedSkillsFile);
             else
@@ -46,11 +46,24 @@ public class ClientFilesService : IClientFilesService
 
         if (!File.Exists(ClientFileSources.SkuaQuestsFile))
         {
-            var rootQuestsFile = Path.Combine(AppContext.BaseDirectory, "Quests.txt");
+            string rootQuestsFile = Path.Combine(AppContext.BaseDirectory, "QuestData.json");
             if (File.Exists(rootQuestsFile))
                 File.Copy(rootQuestsFile, ClientFileSources.SkuaQuestsFile);
             else
                 File.Create(ClientFileSources.SkuaQuestsFile);
+        }
+
+        if (!File.Exists(ClientFileSources.SkuaJunkItemsFile))
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ClientFileSources.SkuaJunkItemsFile)!);
+                File.WriteAllText(ClientFileSources.SkuaJunkItemsFile, "[]");
+            }
+            catch
+            {
+                // ignored
+            }
         }
     }
 }

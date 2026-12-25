@@ -19,22 +19,7 @@ public abstract class Comparer<T, TSelf> : IEqualityComparer<T>
     /// <inheritdoc/>
     public bool Equals(T? x, T? y)
     {
-        if (x is null && y is null)
-        {
-            return true;
-        }
-
-        if (x is null || y is null)
-        {
-            return false;
-        }
-
-        if (ReferenceEquals(x, y))
-        {
-            return true;
-        }
-
-        return AreEqual(x, y);
+        return (x is null && y is null) || (x is not null && y is not null && (ReferenceEquals(x, y) || AreEqual(x, y)));
     }
 
     /// <inheritdoc/>
@@ -59,6 +44,6 @@ public abstract class Comparer<T, TSelf> : IEqualityComparer<T>
     /// </summary>
     /// <param name="x">The first <typeparamref name="T"/> instance to compare.</param>
     /// <param name="y">The second <typeparamref name="T"/> instance to compare.</param>
-    /// <returns>Whether or not <paramref name="x"/> and <paramref name="y"/> are equal.</returns>
+    /// <returns>Whether <paramref name="x"/> and <paramref name="y"/> are equal.</returns>
     public abstract bool AreEqual(T x, T y);
 }

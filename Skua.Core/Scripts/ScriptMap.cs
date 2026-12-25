@@ -51,10 +51,15 @@ public partial class ScriptMap : IScriptMap
     public string LastMap { get; set; } = string.Empty;
     public string FilePath { get; set; } = string.Empty;
     public string FileName => string.IsNullOrEmpty(FilePath) ? string.Empty : FilePath.Split(new char[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries).Last();
+    public string FlaName => string.IsNullOrEmpty(FileName) ? string.Empty : Path.GetFileNameWithoutExtension(FileName).Replace("-", "_") + "_fla";
+
     public string FullName => Loaded ? Flash.GetGameObject("ui.mcInterface.areaList.title.t1.text")?.Split(' ').Last().Replace("\"", string.Empty) ?? string.Empty : string.Empty;
 
     [ObjectBinding("world.strMapName", RequireNotNull = "world", Default = "string.Empty")]
     private string _name = string.Empty;
+
+    [ObjectBinding("world.mapLoadInProgress", Default = "false")]
+    private bool _loading;
 
     [ObjectBinding("world.curRoom")]
     private int _roomID;
@@ -71,7 +76,7 @@ public partial class ScriptMap : IScriptMap
     public List<PlayerInfo> Players => _playersDictionary.Values.ToList();
     public List<PlayerInfo> CellPlayers => Players.FindAll(p => p.Cell == Player.Cell);
 
-    public bool Loaded => !Flash.GetGameObject<bool>("world.mapLoadInProgress")
+    public bool Loaded => !Loading
                           && Flash.IsNull("mcConnDetail.stage");
 
     [ObjectBinding("world.map.currentScene.labels", Select = "name", Default = "new()")]
@@ -81,8 +86,7 @@ public partial class ScriptMap : IScriptMap
     private void _jump(string cell, string pad, bool autoCorrect = true, bool clientOnly = false)
     {
         Thread.Sleep(Options.ActionDelay);
-        if (Options.SafeTimings)
-            Wait.ForCellChange(cell);
+        Wait.ForCellChange(cell);
     }
 
     public void Join(string map, string cell = "Enter", string pad = "Spawn", bool ignoreCheck = false, bool autoCorrect = true)
@@ -101,17 +105,13 @@ public partial class ScriptMap : IScriptMap
         {
             if ((Options.PrivateRooms && !map.Contains('-')) || map.Contains("-1e9"))
                 map = $"{mapName}{(Options.PrivateNumber != -1 ? Options.PrivateNumber : "-100000")}";
-            if (Options.SafeTimings)
-                Wait.ForActionCooldown(GameActions.Transfer);
+            Wait.ForActionCooldown(GameActions.Transfer);
             JoinPacket(map, cell, pad);
-            if (Options.SafeTimings)
-            {
-                if (!Wait.ForMapLoad(map, 20) && !Manager.ShouldExit)
-                    Jump(Player.Cell, Player.Pad, autoCorrect);
-                else
-                    Jump(cell, pad, autoCorrect);
-                Thread.Sleep(Options.ActionDelay);
-            }
+            if (!Wait.ForMapLoad(map, 20) && !Manager.ShouldExit)
+                Jump(Player.Cell, Player.Pad, autoCorrect);
+            else
+                Jump(cell, pad, autoCorrect);
+            Thread.Sleep(Options.ActionDelay);
         }
     }
 
@@ -122,7 +122,22 @@ public partial class ScriptMap : IScriptMap
 
     public PlayerInfo? GetPlayer(string username)
     {
-        return Flash.GetGameObject<PlayerInfo>($"world.uoTree[\"{username.ToLower()}\"]");
+        string lowerUsername = username.ToLower();
+
+        if (_playersDictionary.TryGetValue(lowerUsername, out PlayerInfo? cachedPlayer))
+            return cachedPlayer;
+
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            PlayerInfo? player = Flash.GetGameObject<PlayerInfo>($"world.uoTree[\"{lowerUsername}\"]");
+            if (player != null)
+                return player;
+
+            if (attempt < 2)
+                Thread.Sleep(50);
+        }
+
+        return null;
     }
 
     [MethodCallBinding("world.reloadCurrentMap", GameFunction = true)]
@@ -132,25 +147,21 @@ public partial class ScriptMap : IScriptMap
     [MethodCallBinding("world.getMapItem", RunMethodPre = true, GameFunction = true)]
     private void _getMapItem(int id)
     {
-        if (Options.SafeTimings)
-        {
-            Wait.ForActionCooldown(Skua.Core.Models.GameActions.GetMapItem);
-            Thread.Sleep(Options.ActionDelay);
-        }
+        Wait.ForActionCooldown(Skua.Core.Models.GameActions.GetMapItem);
+        Thread.Sleep(Options.ActionDelay);
     }
 
     private Dictionary<string, List<MapItem>>? LoadSavedMapItems()
     {
-        if (!File.Exists(_savedCacheFilePath))
-            return null;
-
-        return _savedMapItems = JsonConvert.DeserializeObject<Dictionary<string, List<MapItem>>>(File.ReadAllText(_savedCacheFilePath))!;
+        return !File.Exists(_savedCacheFilePath)
+            ? null
+            : (_savedMapItems = JsonConvert.DeserializeObject<Dictionary<string, List<MapItem>>>(File.ReadAllText(_savedCacheFilePath))!);
     }
 
     private readonly string _cachePath = Path.Combine(ClientFileSources.SkuaDIR, "cache");
     private readonly string _savedCacheFilePath = Path.Combine(ClientFileSources.SkuaDIR, "cache", "0SavedMaps.json");
 
-    public List<MapItem>? FindMapItems()
+    public List<MapItem>? FindMapItems(bool forceRefresh = false)
     {
         if (string.IsNullOrEmpty(FilePath))
             return null;
@@ -164,61 +175,66 @@ public partial class ScriptMap : IScriptMap
             return null;
         }
 
-        if (_savedMapItems.ContainsKey(FileName))
+        // Return cached data if available and not forcing refresh
+        if (!forceRefresh && _savedMapItems.ContainsKey(FileName))
             return _savedMapItems[FileName];
 
-        List<string> files = new();
-        files = Directory.GetFiles(_cachePath).ToList();
-        var sw = Stopwatch.StartNew();
-        if (files.Count > 0 && files.Contains(Path.Combine(_cachePath, FileName)))
-            return !DecompileSWF(FileName) ? null : ParseMapSWFData();
+        List<string> files = new(Directory.GetFiles(_cachePath));
+        Stopwatch sw = Stopwatch.StartNew();
 
-        return !DownloadMapSWF(FileName) ? null : !DecompileSWF(FileName) ? null : ParseMapSWFData();
-
+        // Always decompile when forcing refresh, even if SWF exists
+        return files.Count > 0 && files.Contains(Path.Combine(_cachePath, FileName))
+            ? !DecompileSWF(FileName) ? null : ParseMapSWFData()
+            : !DownloadMapSWF(FileName) ? null : !DecompileSWF(FileName) ? null : ParseMapSWFData();
         void SaveMapItemInfo(List<MapItem> info)
         {
-            _savedMapItems.Add(FileName, info);
+            if (_savedMapItems.ContainsKey(FileName))
+                _savedMapItems[FileName] = info;
+            else
+                _savedMapItems.Add(FileName, info);
             File.WriteAllText(_savedCacheFilePath, JsonConvert.SerializeObject(_savedMapItems, Formatting.Indented));
         }
 
         List<MapItem>? ParseMapSWFData()
         {
-            if (!Directory.Exists(Path.Combine(_cachePath, "tmp", "scripts", "town_fla")))
-                return null;
             sw.Restart();
             List<MapItem> items = new();
-            List<string> MainTimelineText = new();
-            string[] files = Array.Empty<string>();
+            List<string> MainTimelineText;
+
             try
             {
-                MainTimelineText = File.ReadAllLines(Path.Combine(_cachePath, "tmp", "scripts", "town_fla", "MainTimeline.as")).ToList();
-                files = Directory.GetFiles(Path.Combine(_cachePath, "tmp", "scripts"), "*APOP*", SearchOption.TopDirectoryOnly) ?? Array.Empty<string>();
+                string scriptsPath = Path.Combine(_cachePath, "tmp", "scripts");
+                string flaDirectory = Directory.Exists($"{Path.Combine(scriptsPath, FlaName)}") ? Path.Combine(scriptsPath, FlaName) : Path.Combine(scriptsPath, "town_fla");
 
-                var mapItemLines = MainTimelineText.Select((l, i) => new Tuple<string, int>(l, i)).Where(l => l.Item1.Contains("mapitem", StringComparison.OrdinalIgnoreCase) || l.Item1.Contains("itemdrop", StringComparison.OrdinalIgnoreCase));
+                if (!Directory.Exists(flaDirectory))
+                    return null;
+                string mainTimelinePath = Path.Combine(flaDirectory, "MainTimeline.as");
+
+                if (!File.Exists(mainTimelinePath))
+                    return null;
+
+                MainTimelineText = File.ReadAllLines(mainTimelinePath).ToList();
+                string[] files = Directory.GetFiles(scriptsPath, "*APOP*", SearchOption.TopDirectoryOnly);
+
+                IEnumerable<Tuple<string, int>> mapItemLines = MainTimelineText.Select((l, i) => new Tuple<string, int>(l, i)).Where(l => l.Item1.Contains("mapItem", StringComparison.OrdinalIgnoreCase) || l.Item1.Contains("itemdrop", StringComparison.OrdinalIgnoreCase));
                 foreach ((string mapItemLine, int index) in mapItemLines)
                 {
-                    var questID = string.Empty;
-                    var mapItem = string.Empty;
+                    string questID = string.Empty;
+                    string mapItem = string.Empty;
                     switch (mapItemLine.Contains("getmapitem"))
                     {
                         case true:
-                            questID = MainTimelineText.Skip(index - 5 < 0 ? 0 : index - 5).Take(10).Where(l => l.Contains("isquestinprogress")).FirstOrDefault()!;
+                            questID = MainTimelineText.Skip(index - 5 < 0 ? 0 : index - 5).Take(10).FirstOrDefault(l => l.Contains("isquestinprogress"))!;
 
-                            if (questID == null)
-                                questID = string.Empty;
-                            else
-                                questID = questID.ToLower().Split("isquestinprogress")[1].Split(')')[0].RemoveLetters() ?? "";
+                            questID = questID.ToLower().Split("isquestinprogress")[1].Split(')')[0].RemoveLetters() ?? "";
 
                             mapItem = mapItemLine.RemoveLetters();
                             break;
 
                         case false:
-                            questID = MainTimelineText.Skip(index - 5 < 0 ? 0 : index - 5).Take(10).Where(l => l.Contains("questnum") || (l.Contains("intquest") && !l.Contains("intquestval"))).FirstOrDefault()!;
+                            questID = MainTimelineText.Skip(index - 5 < 0 ? 0 : index - 5).Take(10).FirstOrDefault(l => l.Contains("questnum") || (l.Contains("intquest") && !l.Contains("intquestval")))!;
 
-                            if (questID == null)
-                                questID = string.Empty;
-                            else
-                                questID = questID.Split('=')[1].RemoveLetters() ?? "";
+                            questID = questID.Split('=')[1].RemoveLetters() ?? "";
 
                             mapItem = mapItemLine.Split('=')[1].RemoveLetters();
                             break;
@@ -228,19 +244,21 @@ public partial class ScriptMap : IScriptMap
                 }
 
                 List<string> linesToParse = new();
-                for (int i = 0; i < files.Length; i++)
+                foreach (string t in files)
                 {
                     bool take = false;
-                    foreach (string line in File.ReadLines(files[i]).Reverse())
+                    foreach (string line in File.ReadLines(t).Reverse())
                     {
-                        if (!take && !line.Contains("getmapitem"))
-                            continue;
-                        if (take && line.Contains("isquestinprogress"))
+                        switch (take)
                         {
-                            linesToParse.Add(line.Trim().ToLower());
-                            take = false;
-                            continue;
+                            case false when !line.Contains("getmapitem"):
+                                continue;
+                            case true when line.Contains("isquestinprogress"):
+                                linesToParse.Add(line.Trim().ToLower());
+                                take = false;
+                                continue;
                         }
+
                         if (line.Contains("getmapitem"))
                         {
                             linesToParse.Add(line.Trim().ToLower());
@@ -252,31 +270,39 @@ public partial class ScriptMap : IScriptMap
 
                 if (linesToParse.Count > 0)
                 {
-                    foreach ((string mapItem, string questID) in linesToParse.PairUp())
+                    foreach ((string mapItem, string questId) in linesToParse.PairUp())
                     {
-                        if (string.IsNullOrEmpty(mapItem) || string.IsNullOrEmpty(questID))
+                        if (string.IsNullOrEmpty(mapItem) || string.IsNullOrEmpty(questId))
                             continue;
-                        AddMapItem(int.Parse(mapItem.RemoveLetters()), int.Parse(questID.Split("isquestinprogress")[1].Split(')')[0].RemoveLetters()), FilePath, LastMap);
+                        AddMapItem(int.Parse(mapItem.RemoveLetters()), int.Parse(questId.Split("isquestinprogress")[1].Split(')')[0].RemoveLetters()), FilePath, LastMap);
                     }
                 }
                 Directory.Delete(Path.Combine(_cachePath, "tmp"), true);
 
-                void AddMapItem(int mapitem, int questid, string mapfilepath, string mapname)
+                void AddMapItem(int mapItem, int questid, string mapFilePath, string mapName)
                 {
-                    if (!items.Contains(i => i.ID == mapitem))
-                        items.Add(new MapItem(mapitem, questid, mapfilepath, mapname));
+                    if (!items.Contains(i => i.ID == mapItem))
+                        items.Add(new MapItem(mapItem, questid, mapFilePath, mapName));
                 }
             }
             catch (Exception ex)
             {
-                if (ex is FileNotFoundException || ex is DirectoryNotFoundException)
-                    _dialogService.ShowMessageBox("Could not find one or more files to read.", "Get Map Item");
-                else if (ex is PathTooLongException)
-                    _dialogService.ShowMessageBox($"The path for the file is too long.\r\n{Path.Combine(_cachePath, "tmp", "scripts", "town_fla", "MainTimeline.as")}", "Get Map Item");
-                else if (ex is UnauthorizedAccessException)
-                    _dialogService.ShowMessageBox("The program don't have permission to access the file", "Get Map Item");
-                else
-                    _dialogService.ShowMessageBox($"An error ocurred.\r\nMessage: {ex.Message}\r\nStackTrace:{ex.StackTrace}", "Get Map Item");
+                switch (ex)
+                {
+                    case FileNotFoundException:
+                    case DirectoryNotFoundException:
+                        _dialogService.ShowMessageBox("Could not find one or more files to read.", "Get Map Item");
+                        break;
+                    case PathTooLongException:
+                        _dialogService.ShowMessageBox($"The path for the file is too long.\r\n{Path.Combine(_cachePath, "tmp", "scripts", "*_fla", "MainTimeline.as")}", "Get Map Item");
+                        break;
+                    case UnauthorizedAccessException:
+                        _dialogService.ShowMessageBox("The program don't have permission to access the file", "Get Map Item");
+                        break;
+                    default:
+                        _dialogService.ShowMessageBox($"An error occurred.\r\nMessage: {ex.Message}\r\nStackTrace:{ex.StackTrace}", "Get Map Item");
+                        break;
+                }
             }
             if (items.Count > 0)
             {
@@ -292,7 +318,7 @@ public partial class ScriptMap : IScriptMap
             sw.Restart();
             Task.Run(async () =>
             {
-                byte[] fileBytes = await HttpClients.GetMapClient.GetByteArrayAsync($"https://game.aq.com/game/gamefiles/maps/{FilePath}");
+                byte[] fileBytes = await HttpClients.GetAQContent.GetByteArrayAsync($"https://game.aq.com/game/gamefiles/maps/{FilePath}");
                 await File.WriteAllBytesAsync(Path.Combine(_cachePath, fileName), fileBytes);
             }).Wait();
             Trace.WriteLine($"Download of \"{fileName}\" took {sw.Elapsed:s\\.ff}s");
@@ -303,7 +329,7 @@ public partial class ScriptMap : IScriptMap
         {
             sw.Restart();
             fileName = fileName.EndsWith(".swf") ? fileName : fileName + ".swf";
-            var decompile = new Process
+            Process decompile = new()
             {
                 StartInfo = new ProcessStartInfo
                 {
@@ -345,6 +371,24 @@ public partial class ScriptMap : IScriptMap
             else
                 Trace.WriteLine($"Decompilation of \"{fileName}\" took {sw.Elapsed:s\\.ff}s");
             return Directory.Exists(Path.Combine(_cachePath, "tmp"));
+        }
+    }
+
+    public void ClearMapItemsCache(string? specificMap = null)
+    {
+        if (specificMap is not null)
+        {
+            if (_savedMapItems.ContainsKey(specificMap))
+            {
+                _savedMapItems.Remove(specificMap);
+                File.WriteAllText(_savedCacheFilePath, JsonConvert.SerializeObject(_savedMapItems, Formatting.Indented));
+            }
+        }
+        else
+        {
+            _savedMapItems.Clear();
+            if (File.Exists(_savedCacheFilePath))
+                File.Delete(_savedCacheFilePath);
         }
     }
 }

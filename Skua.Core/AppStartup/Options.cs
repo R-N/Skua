@@ -46,18 +46,14 @@ internal class Options
 
         return new GameOptionsViewModel(options, s.GetService<IScriptServers>()!, scriptOpt);
 
-        static RelayCommand<bool> CreateBoolCommand(Action<bool> action)
-        {
-            return new RelayCommand<bool>(action);
-        }
-        static BindingOptionItemViewModel<T, ScriptOption> CreateOptionItem<T>(IServiceProvider s, string binding, string tag, IRelayCommand command)
-        {
-            return new BindingOptionItemViewModel<T, ScriptOption>(s.GetRequiredService<IDecamelizer>().Decamelize(binding, null), tag, binding, (ScriptOption)s.GetRequiredService<IScriptOption>(), command);
-        }
+        static RelayCommand<bool> CreateBoolCommand(Action<bool> action) => new(action);
+        static BindingOptionItemViewModel<T, ScriptOption> CreateOptionItem<T>(IServiceProvider s, string binding, string tag, IRelayCommand command) => new(s.GetRequiredService<IDecamelizer>().Decamelize(binding, null), tag, binding, (ScriptOption)s.GetRequiredService<IScriptOption>(), command);
         static BindingOptionItemViewModel<T, ScriptOption> CreateOptionItemWithSuffix<T>(IServiceProvider s, string binding, string tag, string? suffixText, IRelayCommand command)
         {
-            var item = new BindingOptionItemViewModel<T, ScriptOption>(s.GetRequiredService<IDecamelizer>().Decamelize(binding, null), tag, binding, (ScriptOption)s.GetRequiredService<IScriptOption>(), command);
-            item.SuffixText = suffixText;
+            global::Skua.Core.ViewModels.BindingOptionItemViewModel<T, global::Skua.Core.Scripts.ScriptOption> item = new(s.GetRequiredService<IDecamelizer>().Decamelize(binding, null), tag, binding, (ScriptOption)s.GetRequiredService<IScriptOption>(), command)
+            {
+                SuffixText = suffixText
+            };
             return item;
         }
     }
@@ -70,7 +66,15 @@ internal class Options
             CreateSettingOptionItem<bool>("Check for Script Updates", "Whether to check for scripts updates when launching the Manager", "CheckBotScriptsUpdates"),
             CreateSettingOptionItem<bool>("Auto Update AdvanceSkill Sets", "Whether to auto update advance skill sets when launching the Manager, needs \"Check for AdvanceSkill Sets updates\" to be true", "AutoUpdateAdvanceSkillSetsUpdates"),
             CreateSettingOptionItem<bool>("Check for AdvanceSkill Sets Updates", "Whether to check for scripts updates when launching the Manager", "CheckAdvanceSkillSetsUpdates"),
-            new CommandOptionItemViewModel<int>("* Client Animation Framerate", "Client side animation framerate setting", "ClientAnim", "FPS", new RelayCommand<string>(value =>
+            CreateSettingOptionItem<bool>("Auto Update Junk Items", "Whether to auto update junk items when launching the Manager, needs \"Check for Junk Items Updates\" to be true", "AutoUpdateJunkItems"),
+            CreateSettingOptionItem<bool>("Check for Junk Items Updates", "Whether to check for junk items updates when launching the Manager", "CheckJunkItemsUpdates"),
+            
+            new CommandOptionItemViewModel<bool>("Show Username in Title", "Whether to show the current username in the window title and tray tooltip", "ShowUsernameInTitle", new RelayCommand<bool>(value =>
+            {
+                Ioc.Default.GetRequiredService<MainViewModel>().ShowUsernameInTitle = value;
+            }), Ioc.Default.GetRequiredService<ISettingsService>().Get("ShowUsernameInTitle", false)),
+            
+            new CommandOptionItemViewModel<int>("* Client Animation Frame-rate", "Client side animation frame-rate setting", "ClientAnim", "FPS", new RelayCommand<string>(value =>
             {
                 if (!int.TryParse(value, out int result) || result < 1)
                     return;
@@ -90,13 +94,7 @@ internal class Options
 
         return new ApplicationOptionsViewModel(appOptions);
 
-        static RelayCommand<T> CreateSettingCommand<T>(string key)
-        {
-            return new RelayCommand<T>(b => Ioc.Default.GetRequiredService<ISettingsService>().Set(key, b));
-        }
-        static CommandOptionItemViewModel<T> CreateSettingOptionItem<T>(string content, string description, string key)
-        {
-            return new(content, description, key, CreateSettingCommand<T>(key), Ioc.Default.GetRequiredService<ISettingsService>().Get<T>(key));
-        }
+        static RelayCommand<T> CreateSettingCommand<T>(string key) => new(b => Ioc.Default.GetRequiredService<ISettingsService>().Set(key, b));
+        static CommandOptionItemViewModel<T> CreateSettingOptionItem<T>(string content, string description, string key) => new(content, description, key, CreateSettingCommand<T>(key), Ioc.Default.GetRequiredService<ISettingsService>().Get<T>(key));
     }
 }

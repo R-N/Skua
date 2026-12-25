@@ -60,26 +60,42 @@ public class ScriptKill : IScriptKill
     public void Player(string name)
     {
         Combat.AttackPlayer(name);
-        if (Options.SafeTimings)
-            Wait.ForMonsterDeath();
+        Wait.ForMonsterDeath();
     }
 
-    public void Monster(string name) => _Kill(name, null);
+    public void Monster(string name)
+    {
+        _Kill(name, null);
+    }
 
-    public void Monster(string name, CancellationToken? token) => _Kill(name, token);
+    public void Monster(string name, CancellationToken? token)
+    {
+        _Kill(name, token);
+    }
 
-    public void Monster(Monster monster) => _Kill(monster.MapID, null);
+    public void Monster(Monster monster)
+    {
+        _Kill(monster.MapID, null);
+    }
 
-    public void Monster(Monster monster, CancellationToken? token) => _Kill(monster.MapID, token);
+    public void Monster(Monster monster, CancellationToken? token)
+    {
+        _Kill(monster.MapID, token);
+    }
 
-    public void Monster(int id) => _Kill(id, null);
+    public void Monster(int id)
+    {
+        _Kill(id, null);
+    }
 
-    public void Monster(int id, CancellationToken? token) => _Kill(id, token);
+    public void Monster(int id, CancellationToken? token)
+    {
+        _Kill(id, token);
+    }
 
     private void _Kill(string name, CancellationToken? token)
     {
-        if (Options.SafeTimings)
-            Wait.ForMonsterSpawn(name);
+        Wait.ForMonsterSpawn(name);
         if (Combat.Attack(name))
         {
             Thread.Sleep(Options.ActionDelay);
@@ -94,8 +110,7 @@ public class ScriptKill : IScriptKill
 
     private void _Kill(int id, CancellationToken? token)
     {
-        if (Options.SafeTimings)
-            Wait.ForMonsterSpawn(id);
+        Wait.ForMonsterSpawn(id);
         if (Combat.Attack(id))
         {
             Thread.Sleep(Options.ActionDelay);
@@ -130,7 +145,7 @@ public class ScriptKill : IScriptKill
             {
                 while (!Manager.ShouldExit && !_ctsKill.IsCancellationRequested)
                 {
-                    foreach (var mon in Monsters.CurrentAvailableMonsters)
+                    foreach (Monster mon in Monsters.CurrentAvailableMonsters)
                     {
                         if (_ctsKill.IsCancellationRequested)
                             break;
@@ -144,7 +159,7 @@ public class ScriptKill : IScriptKill
             {
                 while (!Manager.ShouldExit && !_ctsKill.IsCancellationRequested)
                 {
-                    foreach (var mon in names)
+                    foreach (string mon in names)
                     {
                         if (_ctsKill.IsCancellationRequested)
                             break;
@@ -225,7 +240,7 @@ public class ScriptKill : IScriptKill
 
     private void WaitMonsterDeathOrCancellation(CancellationToken token)
     {
-        Wait.ForTrue(() => !_player.Playing || !_player.HasTarget, () => Combat.UntargetSelf(), -1, token);
+        Wait.ForTrue(() => !_player.Playing || !_player.HasTarget, null, -1, token);
         Combat.CancelAutoAttack();
         Combat.CancelTarget();
     }

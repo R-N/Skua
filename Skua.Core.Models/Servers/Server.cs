@@ -33,7 +33,7 @@ public class Server
     public int Port { get; set; }
 
     /// <summary>
-    /// Indicates whether or not the server is online.
+    /// Indicates whether the server is online.
     /// </summary>
     [JsonProperty("bOnline")]
     [JsonConverter(typeof(StringBoolConverter))]
@@ -63,6 +63,12 @@ public class Server
 
     [JsonProperty("iLevel")]
     public int Level { get; set; }
+
+    /// <summary>
+    /// The ping/latency to this server in milliseconds (calculated client-side).
+    /// </summary>
+    [JsonIgnore]
+    public long Ping { get; set; } = -1;
 
     public override string ToString()
     {

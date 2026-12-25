@@ -59,10 +59,10 @@ public partial class ManagerMainViewModel : ObservableRecipient
 
     public TabItemViewModel SelectedTab
     {
-        get { return _selectedTab; }
+        get => _selectedTab;
         set
         {
-            var lastTab = _selectedTab.Content;
+            ObservableObject lastTab = _selectedTab.Content;
             if (SetProperty(ref _selectedTab, value))
             {
                 if (lastTab is ObservableRecipient previous)

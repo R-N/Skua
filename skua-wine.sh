@@ -8,7 +8,7 @@ Usage: ./skua-wine.sh setup [--msi FILE] [--flash FILE]
        ./skua-wine.sh manager
        ./skua-wine.sh client [Skua arguments...]
 
-  setup            Create the prefix and install the .NET 6 Desktop Runtime.
+  setup            Create the prefix and install the .NET 10 Desktop Runtime.
                    Safe to run again.
     --msi FILE     Also install Skua from a release MSI (x64)
     --flash FILE   Also install Flash Player: a 64-bit ActiveX .ocx to
@@ -52,10 +52,17 @@ setup() {
         *) die "--flash expects an .ocx or .exe file" ;;
     esac
 
-    need wine wineboot wineserver winetricks
+    need wine wineboot wineserver curl
     mkdir -p "$WINEPREFIX"
     wineboot -u
-    winetricks -q dotnetdesktop6
+
+    if ! compgen -G "$WINEPREFIX/drive_c/Program Files/dotnet/shared/Microsoft.WindowsDesktop.App/10.*" >/dev/null; then
+        # Not in winetricks yet.
+        local runtime=$WINEPREFIX/drive_c/windowsdesktop-runtime.exe
+        curl -fL --progress-bar -o "$runtime" https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe
+        wine 'C:\windowsdesktop-runtime.exe' /install /quiet /norestart || die "could not install the .NET Desktop Runtime"
+        rm "$runtime"
+    fi
 
     if [[ -n $msi ]]; then
         wine msiexec /i "$(winepath -w "$msi")" /qn

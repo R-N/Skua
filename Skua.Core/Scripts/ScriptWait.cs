@@ -63,7 +63,7 @@ public class ScriptWait : IScriptWait
         StrongReferenceMessenger.Default.Register<ScriptWait, BankLoadedMessage>(this, (r, m) => r._bankLoadEvent.Set());
     }
 
-    public int WAIT_SLEEP { get; set; } = 250;
+    public int WAIT_SLEEP { get; set; } = 100;
 
     private readonly AutoResetEvent _itemBuyEvent = new(false);
     private readonly AutoResetEvent _itemSellEvent = new(false);
@@ -114,7 +114,8 @@ public class ScriptWait : IScriptWait
 
     public bool ForMapLoad(string name, int timeout = 20)
     {
-        string cleanName = name.Split('-')[0].ToLower();
+        int dashIndex = name.IndexOf('-');
+        string cleanName = (dashIndex >= 0 ? name.Substring(0, dashIndex) : name).ToLower();
         bool mapNameWait = ForTrue(() => Map.Name == cleanName, OverrideTimeout ? MapActionTimeout : timeout);
         return mapNameWait && ForTrue(() => !Player.Playing || Map.Loaded, OverrideTimeout ? MapActionTimeout : timeout);
     }
@@ -219,6 +220,23 @@ public class ScriptWait : IScriptWait
         return ForTrue(() => !Player.Playing || !Quests.IsInProgress(id), OverrideTimeout ? QuestActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
+    public bool ForQuestLoad(int id, int timeout = 20)
+    {
+        return ForTrue(() => !Player.Playing || Quests.Tree.Exists(q => q.ID == id), timeout);
+    }
+
+    public bool ForQuestLoad(int startId, int endId, int timeout = 20)
+    {
+        int initialCount = Quests.Tree.Count;
+        return ForTrue(() =>
+        {
+            if (!Player.Playing)
+                return true;
+
+            return Quests.Tree.Count > initialCount || Quests.Tree.Exists(q => q.ID >= startId && q.ID <= endId);
+        }, timeout);
+    }
+
     public bool ForSkillCooldown(int index, int timeout = 50)
     {
         return ForTrue(() => Skills.CanUseSkill(index), timeout, WAIT_SLEEP);
@@ -241,14 +259,12 @@ public class ScriptWait : IScriptWait
 
     public bool ForTrue(Func<bool> predicate, Action? loopFunction, int sleepOverride, CancellationToken token)
     {
-        int counter = 0;
         while (!predicate() && !Manager.ShouldExit && !token.IsCancellationRequested)
         {
             loopFunction?.Invoke();
             if (token.IsCancellationRequested)
                 break;
             Thread.Sleep(sleepOverride == -1 ? WAIT_SLEEP : sleepOverride);
-            counter++;
         }
         return true;
     }

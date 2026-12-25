@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Flash;
 using Skua.Core.Interfaces;
@@ -67,60 +68,114 @@ public partial class ScriptShop : IScriptShop
 
     public void Load(int id)
     {
-        if (Options.SafeTimings)
-            Wait.ForActionCooldown(GameActions.LoadShop);
+        Wait.ForActionCooldown(GameActions.LoadShop);
         Flash.CallGameFunction("world.sendLoadShopRequest", id);
-        if (Options.SafeTimings)
-            Wait.ForTrue(() => ID == id, 10);
+        Wait.ForTrue(() => IsLoaded && ID == id, 20);
+    }
+
+    public bool ProtectFavorites { get; set; } = true;
+
+    public List<string> GetUnmetPurchaseRequirements(ShopItem item, int quantity = -1)
+    {
+        string? requirements = Flash.Call("getUnmetPurchaseRequirements", item.ID, item.ShopItemID, quantity);
+        if (string.IsNullOrWhiteSpace(requirements))
+            return new() { "Could not read purchase requirements." };
+
+        try
+        {
+            return JsonConvert.DeserializeObject<List<string>>(requirements) ?? new();
+        }
+        catch (JsonException)
+        {
+            return new() { "Could not read purchase requirements." };
+        }
+    }
+
+    private bool CanBuy(ShopItem? item, int quantity)
+    {
+        return item is not null && (quantity == -1 || quantity > 0)
+            && GetUnmetPurchaseRequirements(item, quantity).Count == 0
+            && Inventory.HasSpaceFor(item, quantity == -1 ? Math.Max(1, item.Quantity) : quantity);
     }
 
     public void BuyItem(string name, int quantity = -1)
     {
-        if (Options.SafeTimings)
-            Wait.ForActionCooldown(GameActions.BuyItem);
+        if (!CanBuy(Items.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), quantity))
+            return;
+
+        Wait.ForActionCooldown(GameActions.BuyItem);
         Flash.Call("buyItemByName", name, quantity);
-        if (Options.SafeTimings)
-            Wait.ForItemBuy();
+        Wait.ForItemBuy();
     }
 
-    public void BuyItem(int id, int shopItemId = 0, int quantity = -1)
+    public void BuyItem(int id, int shopItemId = -1, int quantity = -1)
     {
-        if (Options.SafeTimings)
-            Wait.ForActionCooldown(GameActions.BuyItem);
+        if (!CanBuy(Items.FirstOrDefault(i => i.ID == id && (shopItemId == -1 || i.ShopItemID == shopItemId)), quantity))
+            return;
+
+        Wait.ForActionCooldown(GameActions.BuyItem);
         Flash.Call("buyItemByID", id, shopItemId, quantity);
-        if (Options.SafeTimings)
-            Wait.ForItemBuy();
+        Wait.ForItemBuy();
     }
 
-    public void SellItem(string name)
+    public void EnsureLoadAndBuyItem(int shopId, string itemName, int quantity = -1)
     {
-        if (Inventory.TryGetItem(name, out InventoryItem? item))
-        {
-            if (Options.SafeTimings)
-                Wait.ForActionCooldown(GameActions.SellItem);
-            Send.Packet($"%xt%zm%sellItem%{Map.RoomID}%{item!.ID}%{item!.Quantity}%{item!.CharItemID}%");
-            if (Options.SafeTimings)
-                Wait.ForItemSell();
-        }
+        Flash.CallGameFunction("world.sendLoadShopRequest", shopId);
+        Wait.ForActionCooldown(GameActions.LoadShop);
+        Wait.ForTrue(() => IsLoaded && ID == shopId, 20);
+        if (!CanBuy(Items.FirstOrDefault(i => i.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase)), quantity))
+            return;
+
+        Flash.Call("buyItemByName", itemName, quantity);
+        Wait.ForActionCooldown(GameActions.BuyItem);
+        Wait.ForItemBuy();
     }
 
-    public void SellItem(int id)
+    public void EnsureLoadAndBuyItem(int shopId, int itemId, int shopItemId = -1, int quantity = -1)
     {
-        if (Inventory.TryGetItem(id, out InventoryItem? item))
-        {
-            if (Options.SafeTimings)
-                Wait.ForActionCooldown(GameActions.SellItem);
-            Send.Packet($"%xt%zm%sellItem%{Map.RoomID}%{item!.ID}%{item.Quantity}%{item.CharItemID}%");
-            if (Options.SafeTimings)
-                Wait.ForItemSell();
-        }
+        Wait.ForActionCooldown(GameActions.LoadShop);
+        Flash.CallGameFunction("world.sendLoadShopRequest", shopId);
+        Wait.ForTrue(() => IsLoaded && ID == shopId, 20);
+        if (!CanBuy(Items.FirstOrDefault(i => i.ID == itemId && (shopItemId == -1 || i.ShopItemID == shopItemId)), quantity))
+            return;
+
+        Wait.ForActionCooldown(GameActions.BuyItem);
+        Flash.Call("buyItemByID", itemId, shopItemId, quantity);
+        Wait.ForItemBuy();
+    }
+
+    public void SellItem(string name, int quantity = -1)
+    {
+        if (!Inventory.TryGetItem(name, out InventoryItem? item))
+            return;
+
+        if (ProtectFavorites && Inventory.IsFavorited(item!.ID))
+            return;
+
+        int sellQuantity = quantity == -1 ? item!.Quantity : Math.Min(quantity, item!.Quantity);
+        Wait.ForActionCooldown(GameActions.SellItem);
+        Send.Packet($"%xt%zm%sellItem%{Map.RoomID}%{item!.ID}%{sellQuantity}%{item!.CharItemID}%");
+        Wait.ForItemSell();
+    }
+
+    public void SellItem(int id, int quantity = -1)
+    {
+        if (!Inventory.TryGetItem(id, out InventoryItem? item))
+            return;
+
+        if (ProtectFavorites && Inventory.IsFavorited(item!.ID))
+            return;
+
+        int sellQuantity = quantity == -1 ? item!.Quantity : Math.Min(quantity, item!.Quantity);
+        Wait.ForActionCooldown(GameActions.SellItem);
+        Send.Packet($"%xt%zm%sellItem%{Map.RoomID}%{item!.ID}%{sellQuantity}%{item.CharItemID}%");
+        Wait.ForItemSell();
     }
 
     [MethodCallBinding("world.sendLoadHairShopRequest", RunMethodPre = true, GameFunction = true)]
     private void _loadHairShop(int id)
     {
-        if (Options.SafeTimings)
-            Wait.ForActionCooldown(Skua.Core.Models.GameActions.LoadHairShop);
+        Wait.ForActionCooldown(Skua.Core.Models.GameActions.LoadHairShop);
     }
 
     [MethodCallBinding("openArmorCustomize", GameFunction = true)]

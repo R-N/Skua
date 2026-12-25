@@ -7,5 +7,15 @@ public enum ClassUseMode
     Def,
     Farm,
     Solo,
-    Supp
+    Supp,
+    Dodge,
+    Ultra
+}
+
+public static class ClassUseModeExtensions
+{
+    public static string[] ToArray()
+    {
+        return Enum.GetNames(typeof(ClassUseMode));
+    }
 }

@@ -1,10 +1,8 @@
-using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.Messaging;
 using Skua.Core.Interfaces;
-using Skua.Core.Interfaces.Auras;
-using Skua.Core.Messaging;
 using Skua.Core.Models.Auras;
 using Skua.Core.Models.Monsters;
+using System.Text.RegularExpressions;
 
 namespace Skua.Core.Scripts.Helpers;
 
@@ -16,14 +14,11 @@ public class UltraBossHelper : IUltraBossHelper, IDisposable
     private readonly IMessenger _messenger;
     private readonly Lazy<IScriptPlayer> _lazyPlayer;
     private readonly Lazy<IScriptCombat> _lazyCombat;
-    private readonly object _lockObject = new();
-    private bool _isEnabled;
-    private bool _isCounterAttackActive;
     private Monster? _previousTarget;
     private bool _disposed;
     public UltraBossHelper(
-        IMessenger messenger, 
-        Lazy<IScriptPlayer> player, 
+        IMessenger messenger,
+        Lazy<IScriptPlayer> player,
         Lazy<IScriptCombat> combat)
     {
         _messenger = messenger;
@@ -34,67 +29,39 @@ public class UltraBossHelper : IUltraBossHelper, IDisposable
     private IScriptPlayer Player => _lazyPlayer.Value;
     private IScriptCombat Combat => _lazyCombat.Value;
 
-    public bool IsCounterAttackEnabled => _isEnabled;
-    public bool IsCounterAttackActive => _isCounterAttackActive;
+    public bool IsCounterAttackEnabled { get; private set; }
+    public bool IsCounterAttackActive { get; private set; }
 
 
     public void EnableCounterAttack()
     {
-        if (_isEnabled)
+        if (IsCounterAttackEnabled)
             return;
 
-        _isEnabled = true;
-        _messenger.Register<UltraBossHelper, CounterAttackMessage, int>(
-            this,
-            (int)MessageChannels.GameEvents,
-            OnCounterAttack);
+        IsCounterAttackEnabled = true;
+        Combat.EnableCounterHandler = true;
     }
 
     public void DisableCounterAttack()
     {
-        if (!_isEnabled)
+        if (!IsCounterAttackEnabled)
             return;
 
-        _isEnabled = false;
-        _isCounterAttackActive = false;
-        _previousTarget = null;
-        _messenger.Unregister<CounterAttackMessage, int>(this, (int)MessageChannels.GameEvents);
-        Combat.StopAttacking = false;
+        IsCounterAttackEnabled = false;
+        IsCounterAttackActive = false;
+        Combat.EnableCounterHandler = false;
     }
 
     public void SetAttacksStopped(bool shouldStop)
     {
         Combat.StopAttacking = shouldStop;
-        if (!shouldStop)
+        if (shouldStop)
         {
-            _isCounterAttackActive = false;
-            _previousTarget = null;
-        }
-    }
-
-    private void OnCounterAttack(UltraBossHelper recipient, CounterAttackMessage message)
-    {
-        if (!recipient._isEnabled)
             return;
+        }
 
-        if (message.Faded)
-        {
-            recipient._isCounterAttackActive = false;
-            recipient.Combat.StopAttacking = false;
-            if (recipient._previousTarget is not null)
-            {
-                recipient.Combat.Attack(recipient._previousTarget.MapID);
-                recipient._previousTarget = null;
-            }
-        }
-        else
-        {
-            recipient._isCounterAttackActive = true;
-            recipient.Combat.StopAttacking = true;
-            recipient._previousTarget = recipient.Player.Target;
-            recipient.Combat.CancelAutoAttack();
-            recipient.Combat.CancelTarget();
-        }
+        IsCounterAttackActive = false;
+        _previousTarget = null;
     }
 
     public (bool hasPositive, bool hasNegative, bool hasReversed) AnalyzeChargeMechanics(
@@ -119,7 +86,7 @@ public class UltraBossHelper : IUltraBossHelper, IDisposable
 
     public bool CheckAuraThreshold(IScriptSelfAuras auras, string auraName, int threshold, string comparison = ">=")
     {
-        int value = auras.GetAuraValue(auraName);
+        float value = auras.GetAuraValue(auraName);
         return comparison switch
         {
             "<" => value < threshold,
@@ -136,7 +103,7 @@ public class UltraBossHelper : IUltraBossHelper, IDisposable
     {
         if (namePattern.Contains('*'))
         {
-            var regex = new Regex(
+            Regex regex = new(
                 "^" + namePattern.Replace("*", ".*") + "$",
                 RegexOptions.IgnoreCase);
             return auras.Where(a => regex.IsMatch(a.Name)).ToList();
@@ -147,66 +114,32 @@ public class UltraBossHelper : IUltraBossHelper, IDisposable
         }
     }
 
-    public List<Monster> GetMonstersWithAura(IEnumerable<Monster> monsters, string auraName)
-    {
-        return monsters.Where(m => m.HasAura(auraName)).ToList();
-    }
-
-    public List<Monster> GetMonstersWithAnyAura(IEnumerable<Monster> monsters, params string[] auraNames)
-    {
-        return monsters.Where(m => auraNames.Any(aura => m.HasAura(aura))).ToList();
-    }
-
-    public List<Monster> GetMonstersWithAllAuras(IEnumerable<Monster> monsters, params string[] auraNames)
-    {
-        return monsters.Where(m => auraNames.All(aura => m.HasAura(aura))).ToList();
-    }
-
-    public bool ShouldUseSkill(IScriptSelfAuras selfAuras, Dictionary<string, Func<int, bool>> conditions)
+    public bool ShouldUseSkill(IScriptSelfAuras selfAuras, Dictionary<string, Func<float, bool>> conditions)
     {
         return conditions.All(condition =>
         {
-            int auraValue = selfAuras.GetAuraValue(condition.Key);
+            float auraValue = selfAuras.GetAuraValue(condition.Key);
             return condition.Value(auraValue);
         });
     }
 
-    public bool ShouldUseSkill(IScriptTargetAuras targetAuras, Dictionary<string, Func<int, bool>> conditions)
+    public bool ShouldUseSkill(IScriptTargetAuras targetAuras, Dictionary<string, Func<float, bool>> conditions)
     {
         return conditions.All(condition =>
         {
-            int auraValue = targetAuras.GetAuraValue(condition.Key);
+            float auraValue = targetAuras.GetAuraValue(condition.Key);
             return condition.Value(auraValue);
         });
-    }
-
-    public Dictionary<string, int> GetAuraSummary(IEnumerable<Monster> monsters)
-    {
-        var auraSummary = new Dictionary<string, int>();
-
-        foreach (var monster in monsters)
-        {
-            if (monster.Auras != null)
-            {
-                foreach (var aura in monster.Auras)
-                {
-                    if (auraSummary.ContainsKey(aura.Name))
-                        auraSummary[aura.Name]++;
-                    else
-                        auraSummary[aura.Name] = 1;
-                }
-            }
-        }
-
-        return auraSummary;
     }
 
     public void Dispose()
     {
-        if (!_disposed)
+        if (_disposed)
         {
-            DisableCounterAttack();
-            _disposed = true;
+            return;
         }
+
+        DisableCounterAttack();
+        _disposed = true;
     }
 }

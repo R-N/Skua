@@ -6,7 +6,7 @@ namespace Skua.Core.ViewModels;
 public partial class GrabberViewModel : BotControlViewModelBase
 {
     public GrabberViewModel(IEnumerable<GrabberListViewModel> grabberTabs)
-        : base("Grabber", 600, 450)
+        : base("Grabber", 622, 450)
     {
         _grabberTabs = new(grabberTabs);
         _selectedTab = _grabberTabs[0];
@@ -19,10 +19,10 @@ public partial class GrabberViewModel : BotControlViewModelBase
 
     public GrabberListViewModel SelectedTab
     {
-        get { return _selectedTab; }
+        get => _selectedTab;
         set
         {
-            var lastTab = _selectedTab;
+            GrabberListViewModel lastTab = _selectedTab;
             if (SetProperty(ref _selectedTab, value))
             {
                 lastTab.IsActive = false;

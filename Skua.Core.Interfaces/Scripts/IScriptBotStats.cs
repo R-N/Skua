@@ -2,6 +2,16 @@
 
 namespace Skua.Core.Interfaces;
 
+/// <summary>
+/// Represents a set of statistics related to script bot activity, including counts of deaths, kills, drops, quests, and
+/// re-logins.
+/// </summary>
+/// <remarks>
+/// Implementations of this interface provide real-time tracking of key gameplay events for a script bot.
+/// Properties are typically updated as the bot performs actions in the game. Changes to property values raise the
+/// PropertyChanged event, allowing clients to observe updates. The Reset method resets all statistics to their initial
+/// state.
+/// </remarks>
 public interface IScriptBotStats : INotifyPropertyChanged
 {
     /// <summary>
@@ -35,7 +45,43 @@ public interface IScriptBotStats : INotifyPropertyChanged
     int Relogins { get; set; }
 
     /// <summary>
+    /// The max inventory space.
+    /// </summary>
+    int InventorySpace { get; }
+
+    /// <summary>
+    /// The filled inventory space.
+    /// </summary>
+    int InventoryFilledSpace { get; }
+
+    /// <summary>
+    /// The free inventory space.
+    /// </summary>
+    int InventoryFreeSpace { get; }
+
+    /// <summary>
+    /// The max bank space.
+    /// </summary>
+    int BankSpace { get; }
+
+    /// <summary>
+    /// The filled bank space.
+    /// </summary>
+    int BankFilledSpace { get; }
+
+    /// <summary>
+    /// The free bank space.
+    /// </summary>
+    int BankFreeSpace { get; }
+
+
+    /// <summary>
     /// Resets all values.
     /// </summary>
     void Reset();
+
+    /// <summary>
+    /// Gets Inventory & bank space
+    /// </summary>
+    void GetSpace();
 }

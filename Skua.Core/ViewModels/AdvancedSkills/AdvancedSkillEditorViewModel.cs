@@ -12,15 +12,7 @@ public partial class AdvancedSkillEditorViewModel : ObservableRecipient
 {
     public AdvancedSkillEditorViewModel(IDialogService dialogService)
     {
-        ClassUseModes = new[]
-        {
-            "Base",
-            "Attack",
-            "Defense",
-            "Farm",
-            "Solo",
-            "Support"
-        };
+        ClassUseModes = ClassUseModeExtensions.ToArray();
         UseRules = new();
         ClearSkillsCommand = new RelayCommand(CurrentSkillsList.Clear);
         _dialogService = dialogService;
@@ -34,7 +26,7 @@ public partial class AdvancedSkillEditorViewModel : ObservableRecipient
     private readonly IDialogService _dialogService;
 
     [ObservableProperty]
-    private int _currentSkillTimeout = 250;
+    private int _currentSkillTimeout = 100;
 
     [ObservableProperty]
     private bool _useWaitModeBool;
@@ -54,6 +46,9 @@ public partial class AdvancedSkillEditorViewModel : ObservableRecipient
     [ObservableProperty]
     private string _currentClassName = string.Empty;
 
+    [ObservableProperty]
+    private bool _resetComboOnTargetChange;
+
     public string[] ClassUseModes { get; }
     public SkillRulesViewModel UseRules { get; }
     public IRelayCommand ClearSkillsCommand { get; }
@@ -71,8 +66,12 @@ public partial class AdvancedSkillEditorViewModel : ObservableRecipient
     [RelayCommand]
     private void SaveSkills()
     {
-        string skills = string.Join(" | ", _currentSkillsList.Select(s => s.Convert()));
-        AdvancedSkill advSkill = new(CurrentClassName, skills, CurrentSkillTimeout, SelectedClassUseMode, UseWaitModeBool ? SkillUseMode.WaitForCooldown : SkillUseMode.UseIfAvailable);
+        List<string> skillStrings = new(_currentSkillsList.Count);
+        foreach (SkillItemViewModel skill in _currentSkillsList)
+            skillStrings.Add(skill.Convert());
+        string skills = string.Join(" | ", skillStrings);
+        string modeString = SelectedClassUseMode >= 0 && SelectedClassUseMode < ClassUseModes.Length ? ClassUseModes[SelectedClassUseMode] : "Base";
+        AdvancedSkill advSkill = new(CurrentClassName, skills, CurrentSkillTimeout, modeString, UseWaitModeBool ? SkillUseMode.WaitForCooldown : SkillUseMode.UseIfAvailable, ResetComboOnTargetChange);
         OnPropertyChanged(nameof(CurrentSkillsList));
         Messenger.Send<SaveAdvancedSkillMessage>(new(advSkill));
     }
@@ -158,7 +157,8 @@ public partial class AdvancedSkillEditorViewModel : ObservableRecipient
     {
         recipient.CurrentSkillsList.Clear();
         recipient.CurrentSkillTimeout = message.AdvSkill.SkillTimeout;
-        recipient.UseWaitModeBool = message.AdvSkill.SkillUseMode == SkillUseMode.UseIfAvailable ? false : true;
+        recipient.UseWaitModeBool = message.AdvSkill.SkillUseMode != SkillUseMode.UseIfAvailable;
+        recipient.ResetComboOnTargetChange = message.AdvSkill.ResetComboOnTargetChange;
         recipient.CurrentClassName = message.AdvSkill.ClassName;
         recipient.SelectedClassUseMode = (int)message.AdvSkill.ClassUseMode;
         recipient.CurrentSkillsList.AddRange(message.AdvSkill.Skills.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).Select(s => new SkillItemViewModel(s.Trim())));

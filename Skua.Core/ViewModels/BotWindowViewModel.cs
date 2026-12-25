@@ -20,10 +20,10 @@ public partial class BotWindowViewModel : ObservableObject
 
     public BotControlViewModelBase SelectedItem
     {
-        get { return _selectedItem; }
+        get => _selectedItem;
         set
         {
-            var lastView = _selectedItem;
+            BotControlViewModelBase lastView = _selectedItem;
             if (SetProperty(ref _selectedItem, value))
             {
                 lastView.IsActive = false;
