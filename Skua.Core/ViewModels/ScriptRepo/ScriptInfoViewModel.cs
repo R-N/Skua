@@ -30,7 +30,7 @@ public partial class ScriptInfoViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Outdated))]
     private bool _downloaded;
-    
+
     public bool Outdated => Downloaded && Info.LocalSize != Info.Size;
 
     [RelayCommand]
