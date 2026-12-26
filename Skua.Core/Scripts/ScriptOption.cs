@@ -33,8 +33,8 @@ public partial class ScriptOption : ObservableRecipient, IScriptOption, IOptionD
     {
         recipient.AutoRelogin = false;
         recipient.LagKiller = false;
-        recipient.LagKiller = true;
-        recipient.LagKiller = false;
+        // Also shows the world if a script hid it without the option.
+        Flash.Call("killLag", false);
         recipient.AggroAllMonsters = false;
         recipient.AggroMonsters = false;
         recipient.SkipCutscenes = false;
