@@ -15,7 +15,7 @@ namespace Skua.Core.Interfaces;
 public interface IScriptBank : ICheckInventory<InventoryItem>, ILimitedInventory
 {
     /// <summary>
-    /// A boolean indicating whether the bank is loaded or not. This resets on re-login.
+    /// A boolean indicating whether the bank is loaded or not. This resets on re-login. Setting it has no effect.
     /// </summary>
     bool Loaded { get; set; }
 
@@ -25,7 +25,7 @@ public interface IScriptBank : ICheckInventory<InventoryItem>, ILimitedInventory
     void Open();
 
     /// <summary>
-    /// Loads the bank so it can be used in scripts.
+    /// Loads the bank so it can be used in scripts. Does nothing if it is already loaded.
     /// </summary>
     /// <param name="waitForLoad">Whether wait for the bank to completely load.</param>
     void Load(bool waitForLoad = true);

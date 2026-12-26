@@ -1,4 +1,5 @@
-﻿using Skua.Core.Models.Monsters;
+﻿using Skua.Core.Models.Combat;
+using Skua.Core.Models.Monsters;
 
 namespace Skua.Core.Interfaces;
 
@@ -78,4 +79,49 @@ public interface IScriptCombat
     /// Un-targets the player if they are currently targeted.
     /// </summary>
     void UntargetSelf();
+
+    /// <summary>
+    /// The latest hits, heals and damage over time ticks in the area since the script started, oldest first.
+    /// </summary>
+    IReadOnlyList<CombatHit> RecentHits { get; }
+
+    /// <summary>
+    /// The latest battle messages in the area since the script started, oldest first.
+    /// </summary>
+    IReadOnlyList<CombatText> RecentTexts { get; }
+
+    /// <summary>
+    /// The combat state of your own character, with stats, auras and targets.
+    /// </summary>
+    UnitState? Self { get; }
+
+    /// <summary>
+    /// Gets the combat state of a monster in the current map, with auras and the players it is fighting.
+    /// </summary>
+    /// <param name="mapId">The map ID of the monster.</param>
+    UnitState? GetMonsterState(int mapId);
+
+    /// <summary>
+    /// Gets the combat state of all the monsters in the current map.
+    /// </summary>
+    List<UnitState> GetMonsterStates();
+
+    /// <summary>
+    /// Gets the combat state of a player in the current map.
+    /// </summary>
+    UnitState? GetPlayerState(string name);
+
+    /// <summary>
+    /// Gets the combat state of all the players in the current map.
+    /// </summary>
+    List<UnitState> GetPlayerStates();
+
+    /// <summary>
+    /// Checks if a battle message that contains <paramref name="text"/> was received in the last <paramref name="milliseconds"/>.
+    /// </summary>
+    bool SawText(string text, int milliseconds = 3000)
+    {
+        DateTime since = DateTime.Now.AddMilliseconds(-milliseconds);
+        return RecentTexts.Any(t => t.Time >= since && t.Text.Contains(text, StringComparison.OrdinalIgnoreCase));
+    }
 }

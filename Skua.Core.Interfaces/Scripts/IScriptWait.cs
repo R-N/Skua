@@ -140,28 +140,28 @@ public interface IScriptWait
     /// </summary>
     /// <param name="name">Name of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForBankToInventory(string name, int timeout = 14);
+    bool ForBankToInventory(string name, int timeout = 60);
 
     /// <summary>
     /// Waits for an item with specified <paramref name="id"/> to be moved from the inventory to the inventory.
     /// </summary>
     /// <param name="id">ID of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForBankToInventory(int id, int timeout = 14);
+    bool ForBankToInventory(int id, int timeout = 60);
 
     /// <summary>
     /// Waits for an item with specified <paramref name="name"/> to be moved from the bank to the house inventory.
     /// </summary>
     /// <param name="name">Name of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForBankToHouseInventory(string name, int timeout = 14);
+    bool ForBankToHouseInventory(string name, int timeout = 60);
 
     /// <summary>
     /// Waits for an item with specified <paramref name="id"/> to be moved from the inventory to the house inventory.
     /// </summary>
     /// <param name="id">ID of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForBankToHouseInventory(int id, int timeout = 14);
+    bool ForBankToHouseInventory(int id, int timeout = 60);
 
     /// <summary>
     /// Waits for the current cell to change to the specified one.
@@ -201,28 +201,28 @@ public interface IScriptWait
     /// </summary>
     /// <param name="name">Name of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForInventoryToBank(string name, int timeout = 14);
+    bool ForInventoryToBank(string name, int timeout = 60);
 
     /// <summary>
     /// Waits for an item with specified <paramref name="id"/> to be moved from the inventory to the bank.
     /// </summary>
     /// <param name="id">ID of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForInventoryToBank(int id, int timeout = 14);
+    bool ForInventoryToBank(int id, int timeout = 60);
 
     /// <summary>
     /// Waits for an item with specified <paramref name="name"/> to be moved from the house inventory to the bank.
     /// </summary>
     /// <param name="name">Name of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForHouseInventoryToBank(string name, int timeout = 14);
+    bool ForHouseInventoryToBank(string name, int timeout = 60);
 
     /// <summary>
     /// Waits for an item with specified <paramref name="id"/> to be moved from the house inventory to the bank.
     /// </summary>
     /// <param name="id">ID of the item to wait for.</param>
     /// <param name="timeout">Number of times the thread should be slept (for <see cref="WAIT_SLEEP"/> milliseconds) before the wait is cancelled.</param>
-    bool ForHouseInventoryToBank(int id, int timeout = 14);
+    bool ForHouseInventoryToBank(int id, int timeout = 60);
 
     /// <summary>
     /// Waits for an item to be bought.

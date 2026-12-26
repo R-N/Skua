@@ -34,6 +34,9 @@ public class ScriptInventoryHelper : IScriptInventoryHelper
         if (Inventory.Contains(name, quantity))
             return true;
 
+        if (!Bank.Loaded)
+            Bank.Load();
+
         if (!Bank.Contains(name))
         {
             return HouseInv.Contains(name);
@@ -53,6 +56,9 @@ public class ScriptInventoryHelper : IScriptInventoryHelper
 
         if (Inventory.Contains(id, quantity))
             return true;
+
+        if (!Bank.Loaded)
+            Bank.Load();
 
         if (Bank.Contains(id))
         {

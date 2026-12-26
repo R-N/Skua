@@ -61,6 +61,15 @@ public partial class ScriptSkill : IScriptSkill
         return false;
     }
 
+    public int GetCooldown(int index)
+    {
+        if (index < 0 || Player.Skills is not { } skills || index >= skills.Length || skills[index] is not { } skill)
+            return -1;
+        double haste = Math.Clamp(Player.Stats?.Haste ?? 0, -1, 0.5);
+        double cooldown = Math.Round((skill.OverrideCooldown ?? skill.Cooldown) * (1 - haste));
+        return (int)Math.Clamp(skill.LastUse + cooldown - DateTimeOffset.Now.ToUnixTimeMilliseconds(), 0, int.MaxValue);
+    }
+
     [MethodCallBinding("useSkill")]
     private bool _useSkill(int index)
     {

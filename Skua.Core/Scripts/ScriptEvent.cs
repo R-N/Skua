@@ -37,6 +37,9 @@ public class ScriptEvent : IScriptEvent, IDisposable
         _messenger.Register<ScriptEvent, ItemSoldMessage, int>(this, (int)MessageChannels.GameEvents, OnItemSold);
         _messenger.Register<ScriptEvent, ItemAddedToBankMessage, int>(this, (int)MessageChannels.GameEvents, OnItemAddedToBank);
         _messenger.Register<ScriptEvent, RunToAreaMessage, int>(this, (int)MessageChannels.GameEvents, OnRunToArea);
+        _messenger.Register<ScriptEvent, CombatHitMessage, int>(this, (int)MessageChannels.GameEvents, (r, m) => r.CombatHit?.Invoke(m.Hit));
+        _messenger.Register<ScriptEvent, CombatTextMessage, int>(this, (int)MessageChannels.GameEvents, (r, m) => r.CombatText?.Invoke(m.Text));
+        _messenger.Register<ScriptEvent, AuraChangedMessage, int>(this, (int)MessageChannels.GameEvents, (r, m) => r.AuraChanged?.Invoke(m.Change));
     }
 
     private void UnregisterGameEvents()
@@ -84,6 +87,12 @@ public class ScriptEvent : IScriptEvent, IDisposable
 
     public event RunToAreaHandler? RunToArea;
 
+    public event CombatHitHandler? CombatHit;
+
+    public event CombatTextHandler? CombatText;
+
+    public event AuraChangedHandler? AuraChanged;
+
     public void SetStateChannel(GameStateChannel stateChannel)
     {
         _stateChannel = stateChannel;
@@ -115,6 +124,9 @@ public class ScriptEvent : IScriptEvent, IDisposable
         ItemDropped = null;
         ScriptStopping = null;
         RunToArea = null;
+        CombatHit = null;
+        CombatText = null;
+        AuraChanged = null;
     }
 
     private void ScriptStopped(ScriptEvent recipient, ScriptStoppedMessage message)

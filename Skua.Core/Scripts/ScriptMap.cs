@@ -70,11 +70,19 @@ public partial class ScriptMap : IScriptMap
     [ObjectBinding("world.areaUsers", Default = "new()")]
     private List<string> _playerNames = new();
 
-    [ObjectBinding("world.uoTree", Default = "new()")]
-    private readonly Dictionary<string, PlayerInfo> _playersDictionary = new();
+    // world.uoTree is a Dictionary, which Flash can't convert as a whole, so the players are read one by one.
+    public List<PlayerInfo> Players => PlayerNames.Select(ReadPlayer).OfType<PlayerInfo>().ToList();
 
-    public List<PlayerInfo> Players => _playersDictionary.Values.ToList();
-    public List<PlayerInfo> CellPlayers => Players.FindAll(p => p.Cell == Player.Cell);
+    public List<PlayerInfo> CellPlayers
+    {
+        get
+        {
+            string cell = Player.Cell;
+            return Players.FindAll(p => p.Cell == cell);
+        }
+    }
+
+    private PlayerInfo? ReadPlayer(string username) => Flash.GetGameObject<PlayerInfo>($"world.uoTree[\"{username.ToLower()}\"]");
 
     public bool Loaded => !Loading
                           && Flash.IsNull("mcConnDetail.stage");
@@ -122,14 +130,9 @@ public partial class ScriptMap : IScriptMap
 
     public PlayerInfo? GetPlayer(string username)
     {
-        string lowerUsername = username.ToLower();
-
-        if (_playersDictionary.TryGetValue(lowerUsername, out PlayerInfo? cachedPlayer))
-            return cachedPlayer;
-
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            PlayerInfo? player = Flash.GetGameObject<PlayerInfo>($"world.uoTree[\"{lowerUsername}\"]");
+            PlayerInfo? player = ReadPlayer(username);
             if (player != null)
                 return player;
 

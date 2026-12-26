@@ -91,6 +91,11 @@ public partial class ScriptShop : IScriptShop
         }
     }
 
+    // A timeout of 0 discards the signal of an earlier purchase or sale that nobody waited for.
+    private void DiscardOldBuy() => Wait.ForItemBuy(0);
+
+    private void DiscardOldSell() => Wait.ForItemSell(0);
+
     private bool CanBuy(ShopItem? item, int quantity)
     {
         return item is not null && (quantity == -1 || quantity > 0)
@@ -104,6 +109,7 @@ public partial class ScriptShop : IScriptShop
             return;
 
         Wait.ForActionCooldown(GameActions.BuyItem);
+        DiscardOldBuy();
         Flash.Call("buyItemByName", name, quantity);
         Wait.ForItemBuy();
     }
@@ -114,6 +120,7 @@ public partial class ScriptShop : IScriptShop
             return;
 
         Wait.ForActionCooldown(GameActions.BuyItem);
+        DiscardOldBuy();
         Flash.Call("buyItemByID", id, shopItemId, quantity);
         Wait.ForItemBuy();
     }
@@ -126,6 +133,7 @@ public partial class ScriptShop : IScriptShop
         if (!CanBuy(Items.FirstOrDefault(i => i.Name.Equals(itemName, StringComparison.OrdinalIgnoreCase)), quantity))
             return;
 
+        DiscardOldBuy();
         Flash.Call("buyItemByName", itemName, quantity);
         Wait.ForActionCooldown(GameActions.BuyItem);
         Wait.ForItemBuy();
@@ -140,6 +148,7 @@ public partial class ScriptShop : IScriptShop
             return;
 
         Wait.ForActionCooldown(GameActions.BuyItem);
+        DiscardOldBuy();
         Flash.Call("buyItemByID", itemId, shopItemId, quantity);
         Wait.ForItemBuy();
     }
@@ -154,6 +163,7 @@ public partial class ScriptShop : IScriptShop
 
         int sellQuantity = quantity == -1 ? item!.Quantity : Math.Min(quantity, item!.Quantity);
         Wait.ForActionCooldown(GameActions.SellItem);
+        DiscardOldSell();
         Send.Packet($"%xt%zm%sellItem%{Map.RoomID}%{item!.ID}%{sellQuantity}%{item!.CharItemID}%");
         Wait.ForItemSell();
     }
@@ -168,6 +178,7 @@ public partial class ScriptShop : IScriptShop
 
         int sellQuantity = quantity == -1 ? item!.Quantity : Math.Min(quantity, item!.Quantity);
         Wait.ForActionCooldown(GameActions.SellItem);
+        DiscardOldSell();
         Send.Packet($"%xt%zm%sellItem%{Map.RoomID}%{item!.ID}%{sellQuantity}%{item.CharItemID}%");
         Wait.ForItemSell();
     }

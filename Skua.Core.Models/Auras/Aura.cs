@@ -68,6 +68,36 @@ public class Aura
     public bool Passive { get; set; } = false;
 
     /// <summary>
+    /// The number of stacks, if the game sent it.
+    /// </summary>
+    [JsonProperty("stk")]
+    public int? Stacks { get; set; }
+
+    /// <summary>
+    /// "p" if a player applied the aura, "m" if a monster did.
+    /// </summary>
+    [JsonProperty("casterType")]
+    public string? CasterType { get; set; }
+
+    /// <summary>
+    /// The entity ID of the player or the map ID of the monster that applied the aura.
+    /// </summary>
+    [JsonProperty("casterId")]
+    public int? CasterID { get; set; }
+
+    /// <summary>
+    /// The description, if the game sent it.
+    /// </summary>
+    [JsonProperty("desc")]
+    public string? Description { get; set; }
+
+    /// <summary>
+    /// The message shown when the aura ends.
+    /// </summary>
+    [JsonProperty("msgOff")]
+    public string? MsgOff { get; set; }
+
+    /// <summary>
     /// The potion type of aura if it's a potion.
     /// </summary>
     [JsonProperty("potionType")]

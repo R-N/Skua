@@ -1,4 +1,5 @@
 ﻿using CommunityToolkit.Mvvm.Messaging.Messages;
+using Skua.Core.Models.Combat;
 using Skua.Core.Models.Items;
 using Skua.Core.Models.Shops;
 
@@ -18,11 +19,13 @@ public sealed record PacketMessage(string Packet);
 public sealed record PlayerAFKMessage();
 public sealed record TryBuyItemMessage(int ShopID, int ItemID, int ShopItemID);
 public sealed record CounterAttackMessage(bool Faded);
+public sealed record CombatHitMessage(CombatHit Hit);
+public sealed record CombatTextMessage(CombatText Text);
+public sealed record AuraChangedMessage(AuraChange Change);
 public sealed record ItemAddedToBankMessage(ItemBase Item, int QuantityNow);
 public sealed record RunToAreaMessage(string Zone);
 public sealed record ItemDroppedMessage(ItemBase Item, bool AddedToInv = false, int QuantityNow = 0);
 public sealed record ShopLoadedMessage(ShopInfo Info);
-public sealed record BankLoadedMessage();
 public sealed record ItemBoughtMessage(int CharItemID);
 public sealed record ItemSoldMessage(int CharItemID, int QuantitySold, int CurrentQuantity, int Cost, bool IsAC);
 public sealed record ScriptStartedMessage();

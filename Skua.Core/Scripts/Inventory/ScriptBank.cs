@@ -1,8 +1,6 @@
-using CommunityToolkit.Mvvm.Messaging;
 using Newtonsoft.Json;
 using Skua.Core.Flash;
 using Skua.Core.Interfaces;
-using Skua.Core.Messaging;
 using Skua.Core.Models.Items;
 
 namespace Skua.Core.Scripts;
@@ -27,9 +25,6 @@ public partial class ScriptBank : IScriptBank
         _lazyOptions = options;
         _lazyManager = manager;
         _lazyPlayer = player;
-
-        StrongReferenceMessenger.Default.Register<ScriptBank, BankLoadedMessage>(this, (r, m) => r.Loaded = true);
-        StrongReferenceMessenger.Default.Register<ScriptBank, LogoutMessage>(this, (r, m) => r.Loaded = false);
     }
 
     private readonly Lazy<IFlashUtil> _lazyFlash;
@@ -50,7 +45,13 @@ public partial class ScriptBank : IScriptBank
     private IScriptManager Manager => _lazyManager.Value;
     private IScriptPlayer Player => _lazyPlayer.Value;
 
-    public bool Loaded { get; set; } = false;
+    // The game leaves this null until it has the bank items, and starts with a new avatar on login.
+    // The setter does nothing: it is kept because CoreBots.cs assigns it.
+    public bool Loaded
+    {
+        get => !Flash.IsNull("world.myAvatar.bank");
+        set { }
+    }
 
     [ObjectBinding("world.bankinfo.items", Default = "new()")]
     private List<InventoryItem> _items = new();
@@ -70,11 +71,13 @@ public partial class ScriptBank : IScriptBank
 
     public void Load(bool waitForLoad = true)
     {
-        if (Flash.GetGameObject("ui.mcPopup.currentLabel") == "Bank")
+        // The game fetches the items over HTTP once per login and then keeps them up to date.
+        // The server no longer answers the loadBank packet.
+        if (Loaded)
             return;
-        Send.Packet($"%xt%zm%loadBank%{Map.RoomID}%All%");
+        Flash.CallGameFunction("getBank");
         if (waitForLoad)
-            Wait.ForBankLoad(20);
+            Wait.ForBankLoad(100);
     }
 
     public bool Swap(string invItem, string bankItem)

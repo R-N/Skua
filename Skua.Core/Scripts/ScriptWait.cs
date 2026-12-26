@@ -58,16 +58,14 @@ public class ScriptWait : IScriptWait
         _lazyDrops = drops;
         _lazySkills = skills;
 
-        StrongReferenceMessenger.Default.Register<ScriptWait, ItemBoughtMessage>(this, (r, m) => r._itemBuyEvent.Set());
-        StrongReferenceMessenger.Default.Register<ScriptWait, ItemSoldMessage>(this, (r, m) => r._itemSellEvent.Set());
-        StrongReferenceMessenger.Default.Register<ScriptWait, BankLoadedMessage>(this, (r, m) => r._bankLoadEvent.Set());
+        StrongReferenceMessenger.Default.Register<ScriptWait, ItemBoughtMessage, int>(this, (int)MessageChannels.GameEvents, (r, m) => r._itemBuyEvent.Set());
+        StrongReferenceMessenger.Default.Register<ScriptWait, ItemSoldMessage, int>(this, (int)MessageChannels.GameEvents, (r, m) => r._itemSellEvent.Set());
     }
 
     public int WAIT_SLEEP { get; set; } = 100;
 
     private readonly AutoResetEvent _itemBuyEvent = new(false);
     private readonly AutoResetEvent _itemSellEvent = new(false);
-    private readonly AutoResetEvent _bankLoadEvent = new(false);
 
     public bool OverrideTimeout { get; set; } = false;
     public int PlayerActionTimeout { get; set; } = 15;
@@ -147,12 +145,12 @@ public class ScriptWait : IScriptWait
 
     public bool ForItemBuy(int timeout = 10)
     {
-        return _itemBuyEvent.WaitOne((OverrideTimeout ? ItemActionTimeout : timeout) * WAIT_SLEEP);
+        return _itemBuyEvent.WaitOne((OverrideTimeout && timeout > 0 ? ItemActionTimeout : timeout) * WAIT_SLEEP);
     }
 
     public bool ForItemSell(int timeout = 10)
     {
-        return _itemSellEvent.WaitOne((OverrideTimeout ? ItemActionTimeout : timeout) * WAIT_SLEEP);
+        return _itemSellEvent.WaitOne((OverrideTimeout && timeout > 0 ? ItemActionTimeout : timeout) * WAIT_SLEEP);
     }
 
     public bool ForItemEquip(int id, int timeout = 10)
@@ -165,49 +163,49 @@ public class ScriptWait : IScriptWait
         return ForTrue(() => !Player.Playing || !Inventory.TryGetItem(name, out InventoryItem? i) || i!.Equipped, OverrideTimeout ? ItemActionTimeout : timeout);
     }
 
-    public bool ForBankToInventory(string name, int timeout = 14)
+    public bool ForBankToInventory(string name, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || Inventory.Contains(name), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
-    public bool ForBankToInventory(int id, int timeout = 14)
+    public bool ForBankToInventory(int id, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || Inventory.Contains(id), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
-    public bool ForBankToHouseInventory(string name, int timeout = 14)
+    public bool ForBankToHouseInventory(string name, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || House.Contains(name), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
-    public bool ForBankToHouseInventory(int id, int timeout = 14)
+    public bool ForBankToHouseInventory(int id, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || House.Contains(id), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
-    public bool ForInventoryToBank(string name, int timeout = 14)
+    public bool ForInventoryToBank(string name, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || !Inventory.Contains(name), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
-    public bool ForInventoryToBank(int id, int timeout = 14)
+    public bool ForInventoryToBank(int id, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || !Inventory.Contains(id), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP / 2);
     }
 
-    public bool ForHouseInventoryToBank(string name, int timeout = 14)
+    public bool ForHouseInventoryToBank(string name, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || !House.Contains(name), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP);
     }
 
-    public bool ForHouseInventoryToBank(int id, int timeout = 14)
+    public bool ForHouseInventoryToBank(int id, int timeout = 60)
     {
         return ForTrue(() => !Player.Playing || !House.Contains(id), OverrideTimeout ? ItemActionTimeout : timeout, WAIT_SLEEP);
     }
 
     public bool ForBankLoad(int timeout = 20)
     {
-        return _bankLoadEvent.WaitOne(timeout * WAIT_SLEEP);
+        return ForTrue(() => !Player.Playing || !Flash.IsNull("world.myAvatar.bank"), timeout, WAIT_SLEEP);
     }
 
     public bool ForQuestAccept(int id, int timeout = 14)

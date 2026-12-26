@@ -4,7 +4,9 @@ using Newtonsoft.Json;
 using Skua.Core.Interfaces;
 using Skua.Core.Interfaces.Services;
 using Skua.Core.Messaging;
+using Newtonsoft.Json.Linq;
 using Skua.Core.Models;
+using Skua.Core.Models.Combat;
 using Skua.Core.Models.Items;
 using Skua.Core.Threading;
 using Skua.Core.Utils;
@@ -52,6 +54,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
     public IScriptOption Options { get; }
     public IScriptMap Map { get; }
     public IScriptMonster Monsters { get; }
+    public IScriptParty Party { get; }
     public IScriptPlayer Player { get; }
     public IScriptQuest Quests { get; }
     public IScriptSend Send { get; }
@@ -102,7 +105,8 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         ISettingsService settingsService,
         IAuraMonitorService auraMonitorService,
         IUltraBossHelper ultraBossHelper,
-        IScriptAccounts accounts)
+        IScriptAccounts accounts,
+        IScriptParty party)
     {
         _logger = logger;
         Manager = manager;
@@ -129,6 +133,7 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
         Options = options;
         Map = map;
         Monsters = monsters;
+        Party = party;
         Player = player;
         Quests = quests;
         Send = send;
@@ -559,16 +564,12 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                             }
                             break;
 
-                        case "loadBank":
-                            Stats.GetSpace();
-                            Messenger.Send<BankLoadedMessage, int>((int)MessageChannels.GameEvents);
-                            break;
-
                         case "loadShop":
                             Stats.GetSpace();
                             Messenger.Send<ShopLoadedMessage, int>(new(new(Shops.ID, Shops.Name, Shops.Items)), (int)MessageChannels.GameEvents);
                             break;
                     }
+                    SendCombatEvents((JObject)data);
                 }
                 else if (type is not null and "str")
                 {
@@ -624,6 +625,27 @@ public class ScriptInterface : IScriptInterface, IScriptInterfaceManager, IDispo
                 }
                 Messenger.Send<PacketMessage, int>(new((string)args[0]), (int)MessageChannels.GameEvents);
                 break;
+        }
+    }
+
+    private void SendCombatEvents(JObject data)
+    {
+        foreach (object combatEvent in CombatPacketParser.Parse(data, id => Monsters.MapMonsters.Find(m => m.MapID == id)?.Name))
+        {
+            switch (combatEvent)
+            {
+                case CombatHit hit:
+                    Messenger.Send<CombatHitMessage, int>(new(hit), (int)MessageChannels.GameEvents);
+                    break;
+
+                case CombatText text:
+                    Messenger.Send<CombatTextMessage, int>(new(text), (int)MessageChannels.GameEvents);
+                    break;
+
+                case AuraChange change:
+                    Messenger.Send<AuraChangedMessage, int>(new(change), (int)MessageChannels.GameEvents);
+                    break;
+            }
         }
     }
 

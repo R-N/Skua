@@ -160,6 +160,11 @@ public interface IScriptInterface
     IScriptMonster Monsters { get; }
 
     /// <summary>
+    /// Gives information about the party you are in.
+    /// </summary>
+    IScriptParty Party { get; }
+
+    /// <summary>
     /// Class with properties of the current player.
     /// </summary>
     IScriptPlayer Player { get; }

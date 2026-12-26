@@ -61,6 +61,7 @@ public static class Services
 
         services.AddSingleton<IScriptFaction, ScriptFaction>();
         services.AddSingleton<IScriptMonster, ScriptMonster>();
+        services.AddSingleton<IScriptParty, ScriptParty>();
         services.AddSingleton<IScriptPlayer, ScriptPlayer>();
         services.AddSingleton<IScriptQuest, ScriptQuest>();
         services.AddSingleton<IScriptBoost, ScriptBoost>();

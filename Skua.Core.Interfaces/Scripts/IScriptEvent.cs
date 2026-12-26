@@ -1,4 +1,5 @@
-﻿using Skua.Core.Models.Items;
+﻿using Skua.Core.Models.Combat;
+using Skua.Core.Models.Items;
 
 namespace Skua.Core.Interfaces;
 
@@ -143,6 +144,24 @@ public delegate bool ScriptStoppingHandler(Exception? exception);
 public delegate void RunToAreaHandler(string zone);
 
 /// <summary>
+/// Handler for hits, heals and damage over time ticks.
+/// </summary>
+/// <param name="hit">What happened to whom.</param>
+public delegate void CombatHitHandler(CombatHit hit);
+
+/// <summary>
+/// Handler for battle messages.
+/// </summary>
+/// <param name="text">The message and who caused it.</param>
+public delegate void CombatTextHandler(CombatText text);
+
+/// <summary>
+/// Handler for auras that were applied, changed or removed.
+/// </summary>
+/// <param name="change">The aura and what happened to it.</param>
+public delegate void AuraChangedHandler(AuraChange change);
+
+/// <summary>
 /// Defines an interface for subscribing to script-related events in the game, such as player actions, quest progress,
 /// map changes, and item transactions.
 /// </summary>
@@ -247,6 +266,21 @@ public interface IScriptEvent
     /// A is the Left zone, B is the Right zone, and "" (empty string) resets the zones.
     /// </summary>
     event RunToAreaHandler RunToArea;
+
+    /// <summary>
+    /// Occurs when a player or monster in the area is hit, healed or missed.
+    /// </summary>
+    event CombatHitHandler CombatHit;
+
+    /// <summary>
+    /// Occurs when a battle message is received, like the warning a boss gives before a special attack.
+    /// </summary>
+    event CombatTextHandler CombatText;
+
+    /// <summary>
+    /// Occurs when an aura of a player or monster in the area is applied, changed or removed.
+    /// </summary>
+    event AuraChangedHandler AuraChanged;
 
     /// <summary>
     /// Clear all the event handler subscribers.

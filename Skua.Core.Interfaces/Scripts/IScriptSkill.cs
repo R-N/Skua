@@ -61,6 +61,13 @@ public interface IScriptSkill
     bool CanUseSkill(int index);
 
     /// <summary>
+    /// Gets how long until the skill with specified <paramref name="index"/> has cooled down, with haste included.
+    /// </summary>
+    /// <param name="index">Index of the skill to check.</param>
+    /// <returns>The time left in milliseconds, 0 if it has cooled down and -1 if there is no such skill.</returns>
+    int GetCooldown(int index);
+
+    /// <summary>
     /// Uses the skill with the specified <paramref name="index"/> (1-4).
     /// </summary>
     /// <param name="index">Index of the skill.</param>

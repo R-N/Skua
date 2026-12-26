@@ -111,6 +111,12 @@ public class SkillInfo
     [JsonProperty("ts")]
     public long LastUse { get; set; }
 
+    /// <summary>
+    /// Replaces <see cref="Cooldown"/> for the current use, if set.
+    /// </summary>
+    [JsonProperty("OldCD")]
+    public int? OverrideCooldown { get; set; }
+
     public override string ToString()
     {
         return Name;
