@@ -90,6 +90,12 @@ public sealed partial class GameServer : IAsyncDisposable
                 request.Content.Headers.TryAddWithoutValidation("Content-Type", type);
         }
         request.Headers.TryAddWithoutValidation("User-Agent", context.Request.Headers.UserAgent.ToString());
+        // The game identifies the character with these when it asks for the bank.
+        foreach (string name in new[] { "ccid", "token" })
+        {
+            if (context.Request.Headers.TryGetValue(name, out var value))
+                request.Headers.TryAddWithoutValidation(name, value.ToString());
+        }
 
         try
         {
